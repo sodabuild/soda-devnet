@@ -40,7 +40,15 @@ contracts/evm/            AlpenglowSim.sol: light clients, SODA account + factor
   test/                   regression tests against a local Alpenglow node
 crates/shred-inclusion/   Rust tool that builds shred inclusion proofs from the node's ledger
 scripts/                  alpenglow-local-node.sh (starts the local Alpenglow node)
+spec/                     interface notes the testnet parts are built against
+vectors/                  test data shared by Solidity, TypeScript and Rust
+docs/                     repository layout and, later, the trust model and runbooks
 ```
+
+The tree above is what exists today. The testnet adds more parts beside the
+prototype: see [docs/repo-layout.md](docs/repo-layout.md) for where each one
+goes, and [CONTRIBUTING.md](CONTRIBUTING.md) for how to work in this
+repository.
 
 ## Setup (once)
 
