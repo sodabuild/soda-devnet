@@ -1,7 +1,7 @@
 # Approval format, version 2
 
-Status: **Draft**. Not frozen. The open decisions are listed in
-[README.md](README.md).
+Status: **Draft**. Not frozen. The decisions made and the decisions still open
+are listed in [README.md](README.md).
 
 An approval is one action that the owner of a SODA account allows. The owner
 approves it by signing an ordinary Solana transaction that carries one Memo
@@ -164,6 +164,10 @@ Notes:
 
 The memo is ASCII text. It is the complete data of the Memo instruction: no
 length prefix of its own, no terminator, no newline, no padding.
+
+**Decided by the owner on 2026-12-08** (decision A1 in
+[README.md](README.md)): the memo is this readable text. It is not a bare
+hash. Section 6 gives the measured cost of that choice.
 
 ```
 SODA approval v2|type=<type>|chain=<chainId>|account=<account>|owner=<owner>|target=<target>|value=<value>|datahash=<dataHash>|nonce=<nonce>|deadline=<deadline>|maxfee=<maxFee>|source=<sourceNetwork>
@@ -332,17 +336,26 @@ What other shapes add:
 | `RequestHeapFrame` instruction | 8 |
 | `SetLoadedAccountsDataSizeLimit` instruction | 8 |
 
-The largest shape the default rules of the signature checker are meant to
-allow is: version 0, a separate fee payer, and one of each of the four
-ComputeBudget instructions. Solana rejects a transaction that repeats one of
-them (`compute-budget-instruction/src/compute_budget_instruction_details.rs`,
-lines 155 to 190, in the Agave fork). That shape is 171 + 2 + 97 + 32 + 36 = 338 bytes around
-the memo. With the largest memo: 338 + 564 = **902 bytes**. That is 62 bytes
-under the limit. Nothing has to shrink.
+The four ComputeBudget sizes are exact. Rule 14 of
+[signature-checker.md](signature-checker.md), decided by the owner on
+2026-12-08, accepts such an instruction only with no account indexes and with
+exactly 5 data bytes, or 9 for `SetComputeUnitPrice`. That is 1 + 1 + 1 + 5 =
+8 bytes, or 12.
+
+The largest shape the page should build is: version 0, a separate fee payer,
+and one of each of the four ComputeBudget instructions. The signature checker
+rejects a transaction that repeats one of them (rule 14c), and so does Solana
+(`compute-budget-instruction/src/compute_budget_instruction_details.rs`,
+lines 155 to 190, in the Agave fork). That shape is 171 + 2 + 97 + 32 + 36 =
+338 bytes around the memo. With the largest memo: 338 + 564 = **902 bytes**.
+That is 62 bytes under the limit. Nothing has to shrink.
 
 The limit is on the whole transaction, not on the memo. A transaction with
-more signers, or with instructions that a wallet adds, uses the same 964
-bytes. Each further signer costs 96 bytes.
+more signers uses the same 964 bytes. Each further signer costs 96 bytes, or
+97 if the Memo instruction lists it. A wallet cannot add instructions of its
+own: rule 14 rejects everything but the Memo instruction and the four
+ComputeBudget instructions, which the table above already counts. Whether
+real wallets stay inside that is not known yet. See section 8.
 
 Sizes of real signed transactions built around two memos of section 9:
 example A (393 bytes) and example E, the largest (564 bytes).
@@ -359,6 +372,11 @@ These were built and signed with `@solana/web3.js` 1.99.0 and agree with the
 arithmetic above. All ten were then accepted by Solana's own parser and
 signature check (`agave-transaction-view` 10.1.0, `solana-signature` 3.6.0).
 
+On 2026-12-08 the ten were built again, byte by byte, and checked against
+rule 14 as decided. A reference checker written from
+[signature-checker.md](signature-checker.md) accepts all ten, and so does the
+compute budget code of the Agave fork.
+
 ### Hashing cost
 
 The ed25519 check hashes 64 bytes and then the whole message with SHA-512.
@@ -366,31 +384,52 @@ SHA-512 works in 128-byte blocks and needs 17 more bytes for its padding, so
 the number of blocks is `ceil((64 + messageLength + 17) / 128)`. The message
 of the one-signer legacy shape is `106 + M` bytes.
 
-| Memo | Message bytes | SHA-512 blocks |
-|---|---|---|
-| Version 1 memo for the same action (284) | 390 | 4 |
-| Smallest version 2 memo (328) | 434 | 5 |
-| Typical version 2 `execute` (393) | 499 | 5 |
-| Largest version 2 memo (564) | 670 | 6 |
-| Largest memo, version 0, separate payer, four ComputeBudget instructions | 773 | 7 |
-| Any one-signer transaction of 964 bytes, the checker's limit | 899 | 8 |
+The gas column is the signature check alone, measured in the ed25519 gas
+experiment with the library the owner chose on 2026-12-08. It was measured on
+forge's local EVM at the Prague price of the modexp precompile, not on a real
+chain. [signature-checker.md](signature-checker.md), section 10, says exactly
+what was measured and what the figure leaves out. Where the modexp precompile
+has the Osaka price, add 16,228 gas to every row.
+
+| Memo | Message bytes | SHA-512 blocks | Gas for the signature check |
+|---|---:|---:|---|
+| Version 1 memo for the same action (284) | 390 | 4 | 379,562, measured on a transaction of this size |
+| Smallest version 2 memo (328) | 434 | 5 | Not measured at this size. Other 5-block messages: 422,253 to 426,580. |
+| Typical version 2 `execute` (393) | 499 | 5 | 425,864, measured on a transaction of this size |
+| Largest version 2 memo (564) | 670 | 6 | 466,881, measured on a transaction of this size |
+| Largest memo, version 0, separate payer, four ComputeBudget instructions | 773 | 7 | 508,424, measured on a transaction of this size |
+| Any one-signer transaction of 964 bytes, the checker's limit | 899 | 8 | 550,652 to 552,467, measured on four 8-block messages of 943 bytes |
+
+One more block costs about 42,245 gas. The check as a whole is close to
+213,333 + 42,245 x blocks.
 
 So every version 2 approval needs at least 5 blocks, one more than version 1.
-The largest shape a page should build needs 7.
+That one block is 425,864 - 379,562 = 46,302 gas for the demo action. The
+largest shape a page should build needs 7.
 
-The checker itself can be asked for 8. It does not read the data of a
-ComputeBudget instruction or count those instructions, so a signed
-transaction can be filled up to 964 bytes around a valid memo, and it is
-still accepted. Only the owner can sign such a transaction, and whoever calls
-`submit` pays for the check. A relayer must simulate before it sends.
+The checker itself can be asked for 8. Under rule 14 as decided on 2026-12-08
+it does not accept a ComputeBudget instruction with extra data, or two of one
+kind, so a transaction cannot be filled that way. Three other ways remain.
+The checker does not read the memo, so a memo that is no approval can be any
+length. It does not limit how many account indexes the Memo instruction
+lists. And it does not look for account keys that no instruction uses. Each
+of these can fill a signed transaction up to 964 bytes, and the last two work
+around a valid memo. Only the owner can sign such a transaction, and whoever
+calls `submit` pays for the check. A relayer must simulate before it sends.
 
-The gas measurement planned for the signature checker must cover 5, 6, 7 and
-8 blocks. A gas ceiling for the checker must come from the 8-block figure.
+A gas ceiling for the checker must come from the 8-block figure. It is not
+set yet: decision S5 in [README.md](README.md). A rule that would hold every
+transaction to 7 blocks is proposed and not adopted: decision S7 there, and
+section 10 of [signature-checker.md](signature-checker.md).
 
 A memo of 325 bytes or less would fit 4 blocks in the one-signer legacy
 shape. Version 2 cannot reach that without dropping a field or shortening
 labels. This note does not do so: the readable memo with all eleven fields is
-the design. The gas cost of a block is not measured yet.
+the design, and the owner confirmed it on 2026-12-08, after the cost was
+measured. Against the two hash-only memos the experiment tried, a readable
+memo of 393 bytes, the size of example A, costs 88,084 and 129,305 gas more
+per approval. Those two were stand-ins of 86 and 70 bytes. No hash-only
+format was ever defined.
 
 Where 964 comes from: it is one more than the 963 data bytes a Merkle data
 shred carries (`shred/wire-format/src/constants.rs:129` in the Agave fork), so
