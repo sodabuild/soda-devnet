@@ -1189,7 +1189,15 @@ What the figures leave out: rules 1 to 19 (reading the transaction), the two
 `keccak256` hashes, the call into the checker (2,600 gas for the first touch
 of its address), the calldata, the 21,000 gas of a transaction, everything
 else `submit` does, and on a rollup the fee for posting the data. The wrapper
-is experiment code. The checker's own code is measured again when it exists.
+is experiment code.
+
+The checker's own ed25519 code was measured when it existed. It costs exactly
+88 gas more than the experiment's wrapper for every one of the 62 inputs both
+were measured on: the cost of the memory guard of section 9. So the typical
+version 2 memo is 425,952 there, not 425,864. The two tables below keep the
+experiment's figures, because the decisions of 2026-12-08 were made on them.
+The checker's figures are in `contracts/evm/snapshots/ed25519.json` on branch
+`feat/sig-checker`.
 
 ### By SHA-512 block count
 
@@ -1216,6 +1224,9 @@ The fitted line is the least-squares line through those 32 measurements:
 it. The 213,333 is the curve arithmetic, the key decoding and the call
 overhead. The 42,245 is one more block: the hash function alone measured
 44,713 gas for its first block and 42,122 to 42,124 for each further one.
+
+These are four signatures at each size, taken as they come. They are not the
+most a check of that size can cost: see "The whole `check`" below.
 
 The 8-block row was measured on messages of 943 bytes. The longest message
 the checker accepts is 899 bytes, which is also 8 blocks.
@@ -1267,33 +1278,61 @@ above. It still leaves out the call into the checker, the calldata, the
 | `v2-largest-memo-v0-worst-shape` | 902 | 7 | 530,503 | 21,623 | 546,731 |
 | `hash-only-memo-legacy` | 256 | 3 | 346,622 | 8,322 | 362,850 |
 | `hash-only-short-memo-legacy` | 240 | 2 | 305,401 | 8,322 | 321,629 |
-| `extra-most-parser-work`, the most expensive accepted transaction found | 964 | 8 | 584,344 | 33,836 | 600,572 |
+| `extra-most-parser-work`, the transaction with the most work for the parser | 964 | 8 | 584,344 | 33,836 | 600,572 |
+| `extra-most-gas`, the most expensive accepted transaction found | 964 | 8 | 590,124 | 34,171 | 606,352 |
 
 The fifth column was measured as a call of its own, on a test contract that
-runs the same code without rule 20. The whole check is that figure plus the
-signature check of the tables above plus about 400 gas.
+runs the same code without rule 20. The whole check is that figure, plus the
+signature check of the checker's own code, plus 361 to 432 gas. Why the whole
+is more than its two parts by that much was not looked into.
 
 Reading the transaction costs about 8,800 gas with one Memo instruction and
 about 2,900 more for each ComputeBudget instruction. A list of account
 indexes costs about 600 gas for every 32 indexes. The memo's length hardly
 matters here: it is hashed once with `keccak256`.
 
-The last row is a transaction built to cost the parser as much as the rules
-allow: one instruction of each of the four ComputeBudget kinds, and a Memo
-instruction with an empty memo that lists 726 account indexes. It is 964
-bytes, with a message of 899 bytes. It is one sample. Its signature check
-measured 550,147 gas, and the four 8-block messages of the table by block
-count reached 552,555, so allow about 2,400 gas more: **about 587,000 gas on
-Prague and 603,000 on Osaka for the most expensive transaction the checker
-accepts.** A gas ceiling must come from this figure, not from the signature
-check alone.
+The last two rows are transactions built to cost as much as the rules
+allow. Three things set the cost.
+
+- The message length. 899 bytes, 8 SHA-512 blocks, for any one-signer
+  transaction of 964 bytes.
+- The work for the parser. `extra-most-parser-work` has one instruction of
+  each of the four ComputeBudget kinds, and a Memo instruction with an empty
+  memo that lists 726 account indexes. As a version 0 transaction it costs
+  the parser 335 gas more and has room for 724 indexes.
+- The two numbers of the signature. The chosen curve code multiplies with
+  `S` and `h` two bits of each at a time, at 126 places, and skips one
+  addition wherever all four bits are zero. With a recent blockhash taken as
+  it comes, about 8 places are skipped. An owner can search for a blockhash
+  where none is. The search is free and takes about a second.
+
+`extra-most-gas` has all three: version 0, 724 indexes, and a recent
+blockhash with no place skipped. Its signature check measured 555,592 gas on
+the checker's own code, where the four 8-block messages of the table by block
+count reached 552,555. **Allow about 591,000 gas on Prague and 607,000 on
+Osaka for the most expensive transaction the checker accepts.** A gas ceiling
+must come from this figure, not from the signature check alone, and not from
+a transaction whose blockhash was taken as it came.
+
+The first version of this section said 587,000 and 603,000, from
+`extra-most-parser-work` alone. The review of the code found the third point
+and the costlier transaction. Its report,
+`docs/results/2026-12-08-sig-checker-gas.md` on branch `feat/sig-checker`,
+has what it measured outside the repository: eight more keys with no place
+skipped, from 589,891 to 590,124 gas, and 400 transactions with blockhashes
+taken as they came, of which 38 cost more than 587,000.
+
+591,000 is not a proven maximum. The parser shape was found by reasoning
+about what costs gas, and the blockhash by a search under one key. One case
+is left out because nobody can make it: an `S` or an `h` of 2^252 or more
+adds one more place.
 
 ### Prague and Osaka
 
 The Osaka column is the same bytecode run with the EVM set to `osaka`. Osaka
 prices the modexp precompile higher (EIP-7883), and the check calls it
 several times. The difference is 16,228 gas for every one of the seven
-transactions.
+transactions, and for every whole check of the table above.
 
 Whether Base and BNB Smart Chain charge the Prague or the Osaka price today
 was not confirmed. Budget for the higher one.
@@ -1324,11 +1363,13 @@ Every way to make a message longer, and whether the rules stop it:
 | Header and recent blockhash | No route | Fixed size. |
 
 So the worst case is unchanged in size: **a message of 899 bytes, 8 SHA-512
-blocks, measured at 550,652 to 552,467 gas, and 16,228 more at the Osaka
-price.** Rule 14 closed one of the four routes to it. Three remain, and two
-of them work around a real approval: the `size-964` and `unused-keys-12`
-vectors carry the memo of example A, so their `memoHash` is a valid approval
-id.
+blocks, measured at 550,652 to 552,467 gas for signatures taken as they come,
+and 16,228 more at the Osaka price.** With a recent blockhash chosen to cost
+the most, the signature check of such a message measured 555,592 gas on the
+checker's own code: "The whole `check`" above. Rule 14 closed one of the four
+routes to it. Three remain, and two of them work around a real approval: the
+`size-964` and `unused-keys-12` vectors carry the memo of example A, so their
+`memoHash` is a valid approval id.
 
 Without those three routes, no transaction around a version 2 memo needs more
 than 7 blocks. The longest message is then the 773 bytes of the 902-byte
@@ -1389,7 +1430,7 @@ new account addresses. Whether to parse it now is an owner decision.
 
 **The gas ceiling (S5). Not set.** The signature check and the whole `check`
 are measured: section 10. A ceiling must come from the most expensive
-accepted transaction, about 587,000 gas on Prague and 603,000 at the Osaka
+accepted transaction, about 591,000 gas on Prague and 607,000 at the Osaka
 price, unless the message limit below is adopted. Still not measured: the
 rest of `submit`; gas on a real chain; the data fee on a rollup.
 
@@ -1456,6 +1497,15 @@ From the ed25519 gas experiment, branch `spike/ed25519-gas` at commit
 | `contracts/evm/spikes/ed25519/snapshots/scl-hybrid-legacy-200.json` | Every gas figure of section 10 for the chosen library |
 | `contracts/evm/spikes/ed25519/snapshots/scl-legacy-200.json`, `scl-pre-opt-legacy-200.json`, `scl-hybrid-legacy-1m.json` | The three comparison figures of section 9 |
 | `contracts/evm/spikes/ed25519/src/` | What the wrapper checks, and the list of fourteen keys |
+
+From the checker's branch, `feat/sig-checker`, as it stood on 2026-12-08:
+
+| File | Read for |
+|---|---|
+| `contracts/evm/snapshots/sig-checker.json` | Every gas figure of the whole `check` in section 10, and the 555,592 of the signature check of `extra-most-gas` |
+| `contracts/evm/snapshots/ed25519.json` | The signature check of the checker's own code: the 88 gas and the 552,555 |
+| `vectors/signed-tx.json` | The 144 vectors of section 6, by name, rule and expected result |
+| `docs/results/2026-12-08-sig-checker-gas.md` | What the review of the code measured outside the repository |
 
 How rule 14 and the new vectors were checked on 2026-12-08: each vector was
 built by a script, then given to `SanitizedTransactionView::try_new_sanitized`

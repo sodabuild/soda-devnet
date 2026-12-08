@@ -398,7 +398,7 @@ has the Osaka price, add 16,228 gas to every row.
 | Typical version 2 `execute` (393) | 499 | 5 | 425,864, measured on a transaction of this size |
 | Largest version 2 memo (564) | 670 | 6 | 466,881, measured on a transaction of this size |
 | Largest memo, version 0, separate payer, four ComputeBudget instructions | 773 | 7 | 508,424, measured on a transaction of this size |
-| Any one-signer transaction of 964 bytes, the checker's limit | 899 | 8 | 550,652 to 552,467, measured on four 8-block messages of 943 bytes |
+| Any one-signer transaction of 964 bytes, the checker's limit | 899 | 8 | 550,652 to 552,467, measured on four 8-block messages of 943 bytes with signatures taken as they come. Up to 555,592 with a recent blockhash chosen to cost the most. |
 
 One more block costs about 42,245 gas. The check as a whole is close to
 213,333 + 42,245 x blocks.
@@ -417,8 +417,13 @@ of these can fill a signed transaction up to 964 bytes, and the last two work
 around a valid memo. Only the owner can sign such a transaction, and whoever
 calls `submit` pays for the check. A relayer must simulate before it sends.
 
-A gas ceiling for the checker must come from the 8-block figure. It is not
-set yet: decision S5 in [README.md](README.md). A rule that would hold every
+A gas ceiling for the checker must come from the most expensive whole check
+found, not from the signature check alone: 590,124 gas, and 606,352 where
+modexp has the Osaka price, on a transaction of 964 bytes built to cost the
+most. Allow about 591,000 and 607,000.
+[signature-checker.md](signature-checker.md), section 10, says how that
+transaction is made and what the figure leaves out. The ceiling is not set
+yet: decision S5 in [README.md](README.md). A rule that would hold every
 transaction to 7 blocks is proposed and not adopted: decision S7 there, and
 section 10 of [signature-checker.md](signature-checker.md).
 
