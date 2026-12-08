@@ -401,7 +401,7 @@ The checker reads the bytes once, left to right, and makes each check at the
 point given below. The first check that fails decides the error. Rule 2 can
 fire at any point after rule 1.
 
-Three more rules fix the order where the table alone does not. Without them
+Four more rules fix the order where the table alone does not. Without them
 two correct implementations can return different errors for the same bytes.
 
 - Where two rules fall at the same point, the rule with the lower number is
@@ -410,6 +410,30 @@ two correct implementations can return different errors for the same bytes.
   signatures, the keys, an instruction's account indexes or its data would
   run past the end, that is rule 2, whatever the bytes that are present
   contain.
+- The transaction is read in this order. A field is read, with rule 2 for
+  all of it, before the rules named after it are checked.
+  1. Rule 1, on the length alone.
+  2. Byte 0, the signature count: rule 2, then rule 3, then rule 4.
+  3. The signatures: rule 2 for the whole list.
+  4. Message byte 0: rule 2, then rule 5.
+  5. The header. It is one field of three bytes, after the `0x80` byte in
+     version 0: rule 2 for all three, then rule 6, then rule 7.
+  6. The key count: rule 2, then rules 8, 9 and 10.
+  7. The keys: rule 2 for the whole list.
+  8. The recent blockhash: rule 2.
+  9. The instruction count: rule 2, then rule 11.
+  10. Each instruction in turn, as the next point says.
+  11. Rule 16.
+  12. Version 0 only, the address table lookup count: rule 2, then rule 17.
+      Any value but zero is rule 17, also one with its top bit set. The
+      lookups themselves are never read.
+  13. Rule 18.
+  14. Rule 19, then rule 20.
+
+  So a transaction that ends inside the header is rule 2, whatever its first
+  header byte says. A key count below `num_required_signatures` is rule 9,
+  whether or not the keys are there. A transaction with no Memo instruction
+  is rule 16, whatever follows the instructions.
 - One instruction is read in this order:
   1. `program_id_index`: rule 2, then rule 12.
   2. The number of account indexes: rule 2, then rule 11.
@@ -636,11 +660,11 @@ bytes arrive with `vectors/signed-tx.json` and are run again then.
 | 16 | `no-memo` `[run]`, `no-instructions` `[run]` | A valid signed transaction with only a ComputeBudget instruction; one with an instruction count of zero |
 | 17 | `v0-one-lookup` `[run]` | A valid signed version 0 transaction with one address table lookup. No instruction uses the looked-up account. If the Memo instruction listed it, its index would be `k` and rule 13 would fire first. |
 | 18 | `trailing-byte` `[run]`, `trailing-byte-v0` `[run]` | A and A0 with `00` added |
-| 19 | `owner-absent`, `owner-not-a-signer` `[run]` | `check` called with another key; a transaction where the owner is a read-only, non-signer key |
+| 19 | `owner-absent` `[run]`, `owner-not-a-signer` `[run]` | `check` called with another key; a transaction where the owner is a read-only, non-signer key |
 | 20 | `memo-bit-flipped` `[run]`, `r-bit-flipped` `[run]`, `s-bit-flipped` `[run]`, `s-plus-l` `[run]`, `signed-by-other-key` `[run]`, `owner-index-1-signature-0` `[run]` | A with one bit changed in the memo, in `R`, in `S`; `S` replaced by `S + L`; a valid signature from a different key; the owner at key 1 with its valid signature placed at index 0 |
 | 20 | `small-order-key-1` to `-14` `[run]` | Each string of section 3 as `owner` and as key 0, with a forged signature for which the plain equation holds. Section 3 says how it is built. |
 | 20 | `small-order-r-identity` `[run]`, `non-canonical-r` `[run]` | `R` is the identity, written `01 00 ... 00` and written `ee ff ... ff 7f`, with the `S` that makes the plain equation hold. Section 3 says how. |
-| 20 | `small-order-r-other-1` to `-7` | The other seven standard small-order strings as `R`, with the `S` of A |
+| 20 | `small-order-r-other-1` to `-7` `[run]` | The other seven standard small-order strings as `R`, with the `S` of A |
 | 20 | `refused-key-1` to `-14` `[run]` | Each key of the list in section 9 as `owner` and as key 0, in the shape of A, with a valid signature. Solana accepts all fourteen. The secret scalar of each key is public, so anyone can make these. |
 
 Vectors that break two rules at once. They pin the order of checks. Each has
@@ -657,6 +681,19 @@ different one.
 | 13 `BadAccountIndex` | `order-budget-bad-index` `[run]` | A with a `SetComputeUnitLimit` instruction in front that has the one account index `09` | 14b |
 | 14b `BadComputeBudget` | `order-budget-long-and-duplicate` `[run]` | A with two `SetComputeUnitLimit` instructions in front. The second has a `00` byte added to its data. | 14c |
 | 2 `TxTruncated` | `order-budget-cut` `[run]` | A with a `SetComputeUnitLimit` instruction after the Memo instruction, with a `00` byte added to its data, without the last byte of the transaction | 14b |
+| 1 `TxTooLarge` | `order-too-large-first` `[run]` | 965 bytes, each `81` | 3 |
+| 3 `UnsupportedVersion` | `order-version-byte-alone` `[run]` | The single byte `81`. No signature follows. | 2 |
+| 4 `NoSignatures` | `order-no-signatures-alone` `[run]` | The single byte `00`. No message follows. | 2 |
+| 5 `UnsupportedVersion` | `order-message-version-cut` `[run]` | One signature of zero bytes, then the byte `81`, and the input ends before the header | 2 |
+| 2 `TxTruncated` | `order-header-cut-count` `[run]` | One signature of zero bytes, then the byte `02`, and the input ends inside the header | 6 |
+| 2 `TxTruncated` | `order-header-cut-readonly` `[run]` | One signature of zero bytes, then the bytes `01 05`, and the input ends inside the header | 7 |
+| 9 `BadHeader` | `order-key-count-before-keys` `[run]` | Two signatures of zero bytes, the header `02 00 00` and the key count `01`. The input ends before the key. | 2 |
+| 12 `BadProgramIndex` | `order-program-index-before-count` `[run]` | A with `00 81 00` in place of bytes 166 to 167: the program index `00`, then the number of account indexes written `81 00` | 11 |
+| 13 `BadAccountIndex` | `order-bad-index-before-data-length` `[run]` | A with `09 85 00` in place of bytes 168 to 170: the account index `09`, then the data length written `85 00` | 11 |
+| 13 `BadAccountIndex` | `order-lookup-index-before-lookups` `[run]` | A valid signed version 0 transaction with one address table lookup, whose Memo instruction lists index `02`, the looked-up account. Solana accepts it. | 17 |
+| 16 `NoMemo` | `order-no-memo-before-lookups` `[run]` | A valid signed version 0 transaction with only a `SetComputeUnitLimit` instruction and one address table lookup. Solana accepts it. | 17 |
+| 16 `NoMemo` | `order-no-memo-before-trailing` `[run]` | `no-memo` with `00` added | 18 |
+| 18 `TrailingBytes` | `order-trailing-before-owner` `[run]` | A with `00` added, checked with a key that is not in the transaction | 19 |
 
 ## 7. How the checker relates to Solana's own check
 
@@ -665,13 +702,29 @@ For tests, "Solana accepts" means both of these hold for the same bytes:
 1. `SanitizedTransactionView::try_new_sanitized(bytes)` succeeds
    (`agave-transaction-view` 10.1.0). This is what the validator runs on an
    incoming packet (`perf/src/sigverify.rs`, lines 16 to 30).
-2. `Signature::verify` succeeds for the owner's signature against the message
-   bytes (`solana-signature` 3.6.0).
+2. `owner` is one of the first `num_required_signatures` keys, and
+   `Signature::verify` succeeds for its signature against the message bytes
+   (`solana-signature` 3.6.0). If `owner` is at several of those positions,
+   the first counts, as in section 4.
 
 **Required: whenever the checker accepts, Solana accepts.** The reverse does
-not hold, and the complete list of reasons is the rules marked "Ours" in
-section 6: 1, 3 (for `0x81`), 14a, 14b, 14c, 15, 16, 17 and 19, and the two
-refusals under rule 20 that section 9 lists.
+not hold, and the complete list of reasons is: the rules marked "Ours" in
+section 6 that concern the bytes, 1, 3 (for `0x81`), 14a, 14b, 14c, 15, 16
+and 17; rule 13 in a version 0 transaction with lookups; and the two refusals
+under rule 20 that section 9 lists.
+
+Two notes on that list:
+
+- Rule 13 is Solana's rule only while there are no lookups. With lookups,
+  Solana allows an index up to the number of keys plus the number of
+  looked-up accounts. The checker meets the index before it meets the lookup
+  count, so it answers `BadAccountIndex` where Solana accepts. Vector
+  `order-lookup-index-before-lookups`.
+- Rule 19 is ours too, but it is not on the list. Solana has no notion of an
+  owner. When `owner` is not a signer key there is no signature of the owner
+  for Solana to verify, so by the definition above Solana does not "accept",
+  and nothing has to be explained. A tool that reports Solana's answer must
+  report this case apart from a signature that fails.
 
 The definition leaves out one later step on purpose. When the validator
 builds its own form of a transaction for execution, it also reads the
@@ -696,8 +749,9 @@ What the runs showed, for the vectors marked `[run]`:
   `unused-keys-12` and `memo-793-bytes`. So do the vectors of the rules marked
   "Ours": `too-large-965`, `system-transfer-added`, `memo-v1-program`, every
   vector of rules 14b and 14c, `order-budget-long-and-duplicate`, `two-memos`,
-  `two-memos-two-key-indexes`, `no-memo`, `no-instructions`, `v0-one-lookup`
-  and `refused-key-1` to `-14`.
+  `two-memos-two-key-indexes`, `no-memo`, `no-instructions`, `v0-one-lookup`,
+  `order-lookup-index-before-lookups`, `order-no-memo-before-lookups` and
+  `refused-key-1` to `-14`.
 - **What the fork's compute budget code says** for the vectors of rules 14b
   and 14c, all of which parse. It fails the five `-twice` vectors and
   `order-budget-long-and-duplicate` with `DuplicateInstruction`. It fails
@@ -708,16 +762,29 @@ What the runs showed, for the vectors marked `[run]`:
 - **`other-signature-bad`** parses and the owner's signature verifies. The
   fee payer's does not, so a validator drops the transaction.
 - **`owner-not-a-signer`** parses and every signature in it verifies. The
-  owner's key is not among the signer keys.
+  owner's key is not among the signer keys. **`owner-absent`** parses too,
+  and the key it is checked with is not in it at all.
 - **Parses, and the owner's signature fails:** every rule 20 vector marked
   `[run]`, except `refused-key-1` to `-14`, which Solana accepts.
-- **Rejected by the validator's parser:** every other `[run]` vector,
-  including seven of the eight order vectors.
+- **Rejected by the validator's parser:** every other `[run]` vector. That
+  includes every order vector but three, which Solana accepts:
+  `order-budget-long-and-duplicate`, `order-lookup-index-before-lookups` and
+  `order-no-memo-before-lookups`.
 
 A reference checker written from this note alone gave the expected result
 for every `[run]` vector, and never accepted bytes that Solana rejects. It
 was run again on 2026-12-08 with rule 14 as it now stands and with the two
 refusals of section 9.
+
+Later on 2026-12-08 the vectors were built again as committed bytes, in
+`vectors/signed-tx.json` on branch `feat/sig-checker`, and every one was run:
+through Solana's parser and signature check by `crates/sig-oracle`, through
+two more checkers written from this note, in JavaScript and in Rust, and
+through the contract. All four gave the result this note states, for all 124
+vectors named here. That run added the thirteen order vectors from
+`order-too-large-first` on, and it is the first run of `owner-absent` and of
+`small-order-r-other-1` to `-7`. The ComputeBudget code of the Agave fork was
+not run again.
 
 ## 8. What the checker returns, and what it does not check
 
