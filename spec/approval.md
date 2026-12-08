@@ -385,11 +385,12 @@ still accepted. Only the owner can sign such a transaction, and whoever calls
 `submit` pays for the check. A relayer must simulate before it sends.
 
 The gas measurement planned for the signature checker must cover 5, 6, 7 and
-8 blocks. A gas ceiling for the checker must come from the 8-block figure. A
-memo of 325 bytes or less would fit 4 blocks in the one-signer legacy shape. Version 2 cannot reach that without
-dropping a field or shortening labels. This note does not do so: the readable
-memo with all eleven fields is the design. The gas cost of a block is not
-measured yet.
+8 blocks. A gas ceiling for the checker must come from the 8-block figure.
+
+A memo of 325 bytes or less would fit 4 blocks in the one-signer legacy
+shape. Version 2 cannot reach that without dropping a field or shortening
+labels. This note does not do so: the readable memo with all eleven fields is
+the design. The gas cost of a block is not measured yet.
 
 Where 964 comes from: it is one more than the 963 data bytes a Merkle data
 shred carries (`shred/wire-format/src/constants.rs:129` in the Agave fork), so
