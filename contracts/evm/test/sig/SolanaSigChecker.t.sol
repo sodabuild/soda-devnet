@@ -169,6 +169,49 @@ contract SolanaSigCheckerTest is SignedTxVectors {
         assertTrue(_isNamedError(revertData), "not a named error");
     }
 
+    /// A key is compared as all of its 32 bytes. One changed bit, at any of
+    /// the 256 places, makes another key: the owner asked about is then not a
+    /// signer, and a program whose key is one bit away from the Memo key or
+    /// from the ComputeBudget key is another program.
+    ///
+    /// The fuzz test above changes one bit at a random place, and accepts any
+    /// named error. This test tries every place of the four keys and names
+    /// the error. A changed key in the transaction also breaks the
+    /// signature, so the error shows that the parser stopped first.
+    function test_everyBitOfAKeyCounts() public view {
+        Case memory c = exampleLegacy;
+        // Example A: key 0, the owner, is bytes 69 to 100. Key 1, the Memo
+        // key, is bytes 101 to 132.
+        for (uint256 bit = 0; bit < 256; bit++) {
+            string memory what = string.concat("bit ", vm.toString(bit));
+            bytes1 mask = bytes1(uint8(1 << (bit % 8)));
+
+            // The key `check` is asked about.
+            _assertRejects(c.owner ^ bytes32(uint256(1) << bit), c.signedTx, "OwnerNotSigner", what);
+
+            // The owner's key in the transaction.
+            c.signedTx[69 + bit / 8] ^= mask;
+            _assertRejects(c.owner, c.signedTx, "OwnerNotSigner", what);
+            c.signedTx[69 + bit / 8] ^= mask;
+
+            // The Memo key in the transaction.
+            c.signedTx[101 + bit / 8] ^= mask;
+            _assertRejects(c.owner, c.signedTx, "InstructionNotAllowed", what);
+            c.signedTx[101 + bit / 8] ^= mask;
+        }
+        _assertCase(c);
+
+        // `a-budget-two`: key 1, bytes 101 to 132, is the ComputeBudget key.
+        Case memory budget = _named(_readVectors(), "a-budget-two");
+        for (uint256 bit = 0; bit < 256; bit++) {
+            bytes1 mask = bytes1(uint8(1 << (bit % 8)));
+            budget.signedTx[101 + bit / 8] ^= mask;
+            _assertRejects(budget.owner, budget.signedTx, "InstructionNotAllowed", vm.toString(bit));
+            budget.signedTx[101 + bit / 8] ^= mask;
+        }
+        _assertCase(budget);
+    }
+
     /// With a separate fee payer, a changed bit in the fee payer's signature
     /// leaves the owner's signature valid: the checker accepts, `memoHash` is
     /// the same and `txHash` is another. A changed bit anywhere else is
