@@ -70,11 +70,12 @@ import {ISignatureChecker} from "../interfaces/ISignatureChecker.sol";
 ///
 /// HOW THE BYTES ARE READ
 ///
-/// Straight from calldata. Nothing is copied. Every read of a byte or of a
-/// 32-byte key goes through Solidity's own checked calldata access, after
-/// this library's own length check. So a mistake in a length check here
-/// could give a revert without a named error. It could not give a read past
-/// the end of the transaction that returns zero bytes.
+/// Straight from calldata. Nothing is copied, and there is no assembly.
+/// Every read of a byte, of a 32-byte key or of a piece of an index list
+/// goes through Solidity's own checked calldata access, after this library's
+/// own length check. So a mistake in a length check here could give a revert
+/// without a named error. It could not give a read past the end of the
+/// transaction that returns zero bytes.
 ///
 /// The Memo program and the ComputeBudget program are recognised by the 32
 /// bytes of the key an instruction names, for every instruction. Never by
@@ -118,6 +119,12 @@ library SolanaMessage {
     /// u32, or a u64 for `SetComputeUnitPrice`.
     uint256 internal constant BUDGET_DATA_LENGTH_U32 = 5;
     uint256 internal constant BUDGET_DATA_LENGTH_U64 = 9;
+
+    /// For `_anyByteAtLeast`: 0x01, 0x7f and 0x80 in every byte of a word.
+    uint256 private constant ONE_IN_EVERY_BYTE = 0x0101010101010101010101010101010101010101010101010101010101010101;
+    uint256 private constant LOW_SEVEN_BITS_OF_EVERY_BYTE =
+        0x7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f;
+    uint256 private constant TOP_BIT_OF_EVERY_BYTE = 0x8080808080808080808080808080808080808080808080808080808080808080;
 
     /// In the `seen` bit set of `_instructions`: bit 0 is the Memo
     /// instruction. Bit 1 to bit 4 are the ComputeBudget kinds 1 to 4.
@@ -282,11 +289,10 @@ library SolanaMessage {
         (accountCount, next) = _compactU16(signedTx, at + 1);
 
         // c. The account indexes: rule 2 for the whole list, then rule 13
-        // for each index.
+        // for each index. Every failure of rule 13 is the same error, so
+        // the indexes are looked at 32 at a time.
         uint256 dataLengthAt = _skip(signedTx, next, accountCount);
-        for (; next < dataLengthAt; ++next) {
-            if (_byte(signedTx, next) >= keyCount) revert ISignatureChecker.BadAccountIndex();
-        }
+        if (_anyByteAtLeast(signedTx, next, dataLengthAt, keyCount)) revert ISignatureChecker.BadAccountIndex();
 
         // d. The data length: rule 2, then rule 11.
         uint256 dataLength;
@@ -332,6 +338,36 @@ library SolanaMessage {
         }
         uint256 expected = kind == BUDGET_SET_COMPUTE_UNIT_PRICE ? BUDGET_DATA_LENGTH_U64 : BUDGET_DATA_LENGTH_U32;
         if (dataLength != expected) revert ISignatureChecker.BadComputeBudget();
+    }
+
+    /// True if a byte of `signedTx[start:end]` is `bound` or more. Rule 13
+    /// for a whole list of account indexes, with the key count as `bound`.
+    ///
+    /// `bound` must be from 1 to 0x80, and `start <= end <= signedTx.length`.
+    /// Rules 8 and 2 ensure both before this is called.
+    ///
+    /// The bytes are read 32 at a time. For one byte b, "b is `bound` or
+    /// more" is the same as: the top bit of b is set, or adding
+    /// `0x80 - bound` to the low seven bits of b carries into the top bit.
+    /// That sum is at most 0x7f + 0x7f, so it never carries into the next
+    /// byte, and the 32 bytes of a word can be tested with one addition. A
+    /// list of 794 indexes, the most that fits, costs 25 such steps in place
+    /// of 794.
+    ///
+    /// A last piece shorter than 32 bytes is filled up with zero bytes by
+    /// the conversion to `bytes32`. Zero is below every `bound`.
+    function _anyByteAtLeast(bytes calldata signedTx, uint256 start, uint256 end, uint256 bound)
+        internal
+        pure
+        returns (bool)
+    {
+        uint256 addend = (0x80 - bound) * ONE_IN_EVERY_BYTE;
+        for (uint256 at = start; at < end; at += 32) {
+            uint256 pieceEnd = end - at > 32 ? at + 32 : end;
+            uint256 word = uint256(bytes32(signedTx[at:pieceEnd]));
+            if ((((word & LOW_SEVEN_BITS_OF_EVERY_BYTE) + addend) | word) & TOP_BIT_OF_EVERY_BYTE != 0) return true;
+        }
+        return false;
     }
 
     // ------------------------------------------------------------ reads
