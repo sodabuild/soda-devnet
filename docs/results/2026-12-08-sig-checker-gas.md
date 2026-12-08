@@ -86,8 +86,9 @@ Three figures for each transaction:
 | `parse/` | The same frame without rule 20: rules 1 to 19 and the two hashes. Measured on the test contract `SolanaSigCheckerProbe`, which runs the same library code. |
 | `ed25519/` | Rule 20 alone: one `Ed25519.verify` over the same key, signature and message. Measured on the test contract `Ed25519Caller`. |
 
-`check` is about 400 gas less than the sum of the other two, because each of
-those is a call of its own and pays for its own entry.
+`check` is 361 to 432 gas more than the sum of the other two, for the
+seventeen transactions below. Why was not looked into. So the two parts are
+a split of the cost, not an exact account of it.
 
 ### The transactions
 
@@ -304,9 +305,10 @@ Two files, two jobs:
 
 ## Tests
 
-`FOUNDRY_PROFILE=ci forge test`: 122 tests pass, 1 is skipped (the large
-corpus, which runs through `scripts/sig-fuzz.sh`). 37 of the 123 are new with
-the checker.
+`FOUNDRY_PROFILE=ci forge test`: 124 tests pass, 1 is skipped (the large
+corpus, which runs through `scripts/sig-fuzz.sh`). 37 of the 125 are new with
+the checker, and 2 were added to the tests of `Ed25519.sol` by the second
+review below.
 
 | File | Tests | What |
 |---|---:|---|
@@ -649,6 +651,85 @@ With these, `forge test` notices all five faults.
   write to memory and for the special cases of the addition. It is not an
   audit of them, and the review from outside the project is still wanted.
 
+## The second review
+
+Done on 2026-12-08 after the review above, by someone who wrote neither the
+checker nor that review. Its task was to compare the note, the code, the
+vectors and the documents with each other, and to replay CI from a clean
+clone. Its tools are not in the repository. Nothing in `src/` changed: the
+runtime code is the same 10,735 bytes, keccak256
+`0xddad709af047d37924431fdecb5713d7e02d25b3b7cbf6b5fa26cbd6f9a7f4e1`.
+
+### What it ran
+
+- **Every rule against its vectors.** Each of the 22 rules was taken out of
+  `SolanaMessage.sol` or `SolanaSigChecker.sol` in a scratch copy, one at a
+  time: 35 changes in all, with the separate parts of rules 2, 8, 9, 11,
+  12, 14b and 19. Each made at least one vector of that same rule fail.
+- **The order of checks, with transactions that break two rules.** 84 ways
+  to break one rule were written down. Each alone, and every two of them
+  together, were put into four valid shapes: 12,054 different transactions,
+  with at least one for each of the 231 pairs of the 22 rules. The expected answer came
+  from a checker written for this review from section 6 of the note, in
+  JavaScript, which shares no code with the script in `scripts/vectors/` or
+  with `crates/sig-oracle`. The contract gave the same answer for all
+  12,054. That checker also gives the stated rule and result for the 144
+  vectors, except that it cannot judge 22 of the rule 20 vectors: it checks
+  signatures with `@noble/curves`, which is not Solana's rule for
+  small-order points.
+- **The names.** The vectors the note names in section 6 and the vectors in
+  `vectors/signed-tx.json`, compared by name, rule and expected result.
+- **CI from a clean clone.** A fresh clone of this branch, the submodules
+  fetched from GitHub the way the checkout step of CI fetches them (one
+  commit deep, nested ones too), then every step of every job of
+  `.github/workflows/ci.yml`, in order. All passed, on one Mac with an ARM
+  processor. The jobs have not run on GitHub, where the machine is Linux on
+  x86.
+
+### What it found
+
+**No input that the checker accepts and Solana rejects, and no rule checked
+out of the order the note fixes.**
+
+**1. Twenty vectors were in the file and not in the note.** They are now in
+the note's section 6, in a table of their own. The mark `inNote` is gone
+from the file, and the script fails if a vector's expected result is not
+the error of its rule or if a rule has no vector.
+
+**2. One more place where a wrong checker passed every test.** With the test
+"the owner key is a point of the curve" taken out of `Ed25519._recoverX`
+(condition 1 of the rule), all 122 tests and all 144 vectors passed. Every
+vector with such a key carries a signature that does not hold, so the last
+comparison rejects it whatever `_recoverX` says. No vector can do better:
+for a key that is not a point there is no equation that could hold. Two
+tests of `_recoverX` itself were added to `test/sig/Ed25519.t.sol`:
+`test_rejectsAKeyThatIsNotOnTheCurve`, and
+`testFuzz_recoverXAgreesWithTheCurveEquation`, which decides whether a `y`
+is on the curve another way than the library does. Both fail with that
+fault.
+
+**3. Three parts of rule 20 are pinned by the tests of `Ed25519.sol` only.**
+With the refusal of the fourteen keys taken out, with a key whose `y` is `p`
+or more let through, or with the engine's answer for the identity let
+through, all 144 vectors still give their expected result. The vectors
+`refused-key-1` to `-14` are among them: the curve code does not verify
+those fourteen signatures either. `test/sig/Ed25519.t.sol` fails for each of
+the three. The note now says so.
+
+**4. Figures that the first review had made out of date.** This document
+said a whole check is about 400 gas less than its two parts; it is 361 to
+432 more. The other results document called 552,555 gas the most an 8-block
+signature check can cost; `extra-most-gas` measures 555,592. The note still
+said 587,000 and 603,000. All are corrected.
+
+### What it did not do
+
+- It did not look for new inputs with a generator of its own, beyond the
+  two-rule transactions.
+- It did not find out why a whole check costs more than its two parts.
+- It did not run Solana's compute budget code, a wallet, or a real chain,
+  and CI has still not run on GitHub.
+
 ## What the build changed in the note
 
 Building to `spec/signature-checker.md` showed two places where it did not
@@ -667,6 +748,9 @@ text.
   transaction with lookups.
 
 The note also got the measured gas of the whole check in its section 10.
+After the two reviews it got the corrected figure for the most expensive
+check, the twenty `extra-` vectors by name, and what pins each part of rule
+20.
 
 ## Not done
 
