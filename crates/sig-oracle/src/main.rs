@@ -3,15 +3,22 @@
 //! vector file is not what Solana answers.
 //!
 //! ```text
-//! sig-oracle ed25519 <folder>     the files of vectors/ed25519/
+//! sig-oracle ed25519 <folder>                    the files of vectors/ed25519/
+//! sig-oracle tx <file>                           vectors/signed-tx.json
 //! ```
 //!
 //! One mode per kind of check, each in its own module with one entry point,
-//! `run(&[String]) -> Result<Report, String>`. To add a mode, for example the
-//! transaction parser against `agave-transaction-view`, add a module with
-//! that function and one line to `MODES`.
+//! `run(&[String]) -> Result<Report, String>`. To add a mode, add a module
+//! with that function and one line to `MODES`.
+//!
+//! Two modules are shared by the transaction modes: `solana` asks Solana's
+//! own code about a transaction, and `reference` is the signature checker's
+//! rules written a second time.
 
 mod ed25519;
+mod reference;
+mod solana;
+mod tx;
 mod vectors;
 
 use std::{env, process::ExitCode};
@@ -27,12 +34,20 @@ pub struct Report {
 type Mode = fn(&[String]) -> Result<Report, String>;
 
 /// Name, arguments, what it does, and the function that runs it.
-const MODES: &[(&str, &str, &str, Mode)] = &[(
-    "ed25519",
-    "<folder>",
-    "check the files of vectors/ed25519/ against solana-signature 3.6.0",
-    ed25519::run,
-)];
+const MODES: &[(&str, &str, &str, Mode)] = &[
+    (
+        "ed25519",
+        "<folder>",
+        "check the files of vectors/ed25519/ against solana-signature 3.6.0",
+        ed25519::run,
+    ),
+    (
+        "tx",
+        "<file>",
+        "check vectors/signed-tx.json against agave-transaction-view 10.1.0, solana-signature 3.6.0 and the checker's rules written in Rust",
+        tx::run,
+    ),
+];
 
 fn usage() -> String {
     let mut text = String::from("usage:\n");
