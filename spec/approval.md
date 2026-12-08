@@ -370,11 +370,20 @@ of the one-signer legacy shape is `106 + M` bytes.
 | Typical version 2 `execute` (393) | 499 | 5 |
 | Largest version 2 memo (564) | 670 | 6 |
 | Largest memo, version 0, separate payer, four ComputeBudget instructions | 773 | 7 |
+| Any one-signer transaction of 964 bytes, the checker's limit | 899 | 8 |
 
-So every version 2 approval needs at least 5 blocks, one more than version 1,
-and the worst case needs 7. The gas measurement planned for the signature
-checker must cover 5, 6 and 7 blocks. A memo of 325 bytes or less would fit 4
-blocks in the one-signer legacy shape. Version 2 cannot reach that without
+So every version 2 approval needs at least 5 blocks, one more than version 1.
+The largest shape a page should build needs 7.
+
+The checker itself can be asked for 8. It does not read the data of a
+ComputeBudget instruction or count those instructions, so a signed
+transaction can be filled up to 964 bytes around a valid memo, and it is
+still accepted. Only the owner can sign such a transaction, and whoever calls
+`submit` pays for the check. A relayer must simulate before it sends.
+
+The gas measurement planned for the signature checker must cover 5, 6, 7 and
+8 blocks. A gas ceiling for the checker must come from the 8-block figure. A
+memo of 325 bytes or less would fit 4 blocks in the one-signer legacy shape. Version 2 cannot reach that without
 dropping a field or shortening labels. This note does not do so: the readable
 memo with all eleven fields is the design. The gas cost of a block is not
 measured yet.
@@ -384,6 +393,9 @@ shred carries (`shred/wire-format/src/constants.rs:129` in the Agave fork), so
 a transaction of that size touches at most two such shreds. The publication
 proof depends on that; `publication-proof.md` will own the argument. One point
 for that note: a resigned data shred carries 899 bytes (`constants.rs:130`).
+The same argument with 899 gives a limit of 900 bytes. Four of the five
+shapes in the table above stay under 900 with the largest memo. The last one,
+at 902, does not.
 
 ## 7. Replay protection
 

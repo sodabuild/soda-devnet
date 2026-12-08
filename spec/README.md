@@ -38,7 +38,7 @@ project owner decides. "Both" means the two maintainers agree in review.
 
 | # | Decision | Default in the draft | Who | Waits for |
 |---|---|---|---|---|
-| A1 | Memo shape: readable text, or a hash only | Readable text | Owner | Gas figures for the signature checker at 5, 6 and 7 SHA-512 blocks |
+| A1 | Memo shape: readable text, or a hash only | Readable text | Owner | Gas figures for the signature checker at 5, 6, 7 and 8 SHA-512 blocks |
 | A2 | The verifier is outside the account address and the owner can approve changing it. The `set-verifier` type exists only if this holds. | Yes | Owner | |
 | A3 | `cancel` and `set-verifier` are accepted on the owner's signature alone, with no publication proof. This decides whether `source` is compared for those two types. | Yes | Owner | |
 | A4 | Deadline window | At most 1 hour ahead; the page uses 10 minutes | Owner | |
@@ -59,7 +59,7 @@ A4, A5 and A6 are rules of the account and belong in `account.md`.
 | S1 | Which instructions may appear beside the Memo instruction (rule 14) | ComputeBudget only | Owner | Recorded transactions signed by Phantom and one other wallet, with every instruction the wallet added |
 | S2 | Address table lookups in a version 0 transaction (rule 17) | None allowed | Both | Decided together with S1 |
 | S3 | Transaction V1: parse it now, or reject it and accept new addresses later if wallets move to it | Reject | Owner | |
-| S4 | The 964-byte limit (rule 1) | 964 | Both | `publication-proof.md`, which must confirm how many shreds a transaction of that size can span. A resigned data shred carries 899 bytes, not 963. |
+| S4 | The 964-byte limit (rule 1) | 964 | Both | `publication-proof.md`, which must confirm how many shreds a transaction of that size can span. A resigned data shred carries 899 bytes, not 963. With 899 the limit would be 900. |
 | S5 | The gas ceiling for one approval, and with it the ed25519 library | Not set | Owner | The gas measurement |
 | S6 | The checker's address is part of every account address, so replacing the checker means new addresses | Yes | Owner | Confirmed together with A2 |
 

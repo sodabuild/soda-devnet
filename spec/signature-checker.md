@@ -637,7 +637,10 @@ It deliberately does not check:
   approval. The account decides by comparing hashes.
 - **Which accounts the Memo instruction lists**, and whether the owner is one
   of them. The owner's signature covers the whole message, memo included.
-- **The data of a ComputeBudget instruction**, or how many there are.
+- **The data of a ComputeBudget instruction**, or how many there are. Two
+  things follow. A compute unit price sets the Solana fee the fee payer pays,
+  and the checker puts no limit on it. And such instructions can fill a
+  transaction up to the 964-byte limit, which raises the cost of rule 20.
 - **Who pays the Solana fee**, and whether the owner's key is marked
   read-only.
 - **Which Solana network.** The bytes do not name one. The approval's `source`
@@ -677,7 +680,9 @@ new account addresses. Whether to parse it now is an owner decision.
 
 **Gas.** The cost of rule 20 is not measured. It grows with the message
 length: see the block counts in [approval.md](approval.md), section 6. The
-rules here do not depend on the result. The memo shape might.
+largest message the checker accepts is 899 bytes, a 964-byte transaction with
+one signature. That is 8 SHA-512 blocks, and the measurement must include it.
+The rules here do not depend on the result. The memo shape might.
 
 **The 964-byte limit (rule 1).** It assumes a data shred carries 963 bytes. A
 resigned data shred carries 899. `publication-proof.md` must confirm the
