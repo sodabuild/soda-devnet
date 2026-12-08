@@ -313,23 +313,26 @@ eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff *
 A vector for condition 2 or 4 must carry a signature for which the plain
 equation `[S]B = R + [h]A` holds. Otherwise condition 6 rejects it on any
 implementation, and the vector does not show that the small-order test is
-there. Such signatures can be made without the secret key:
+there. Each one is made like this:
 
 - **Small-order `A`** (`small-order-key-1` to `-14`). Put the string at key 0.
   Set `R` to the base point,
   `5866666666666666666666666666666666666666666666666666666666666666`, and
   `S` to 1. Change the recent blockhash until `h` is a multiple of the order
   of `A`, which is 1, 2, 4 or 8. Then `[h]A` is the identity and
-  `[1]B = B + [h]A`. Only condition 2 rejects this signature.
+  `[1]B = B + [h]A`. Only condition 2 rejects this signature. No secret key
+  is needed to make it.
 - **Small-order `R`** (`small-order-r-identity`). Use a real key with secret
   scalar `a`. Set `R` to the identity, `01` then 31 zero bytes, compute `h`
   over those bytes, and set `S = h * a mod L`. Then `[S]B = [h]A`. Only
   condition 4 rejects this signature.
 - **`R` not in standard form** (`non-canonical-r`). The same, with `R` written
   `ee ff ... ff 7f`, which is the identity with `y = p + 1`. Conditions 4 and
-  6 both reject it. No vector can separate them: a string that decodes to a
-  point but is not in standard form has `y` from 0 to 18, and nobody knows a
-  discrete logarithm for the ones that are not of small order.
+  6 both reject it. No vector can separate them. A string that decodes to a
+  point but is not in standard form is one of two kinds. Either `x` is zero
+  and the sign bit is set, which is a small-order point. Or `y` is written as
+  `p` or more, which means `y` from 0 to 18, and nobody knows a discrete
+  logarithm for the ones among those that are not of small order.
 
 All sixteen were built and run in review. `Signature::verify` rejects every
 one. `Signature::verify_non_strict` accepts every one. So for each of the
