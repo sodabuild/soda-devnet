@@ -337,10 +337,32 @@ there. Each one is made like this:
   `p` or more, which means `y` from 0 to 18, and nobody knows a discrete
   logarithm for the ones among those that are not of small order.
 
-All sixteen were built and run in review. `Signature::verify` rejects every
-one. `Signature::verify_non_strict` accepts every one. So for each of the
-fourteen keys, a checker without condition 2 accepts a signature that anyone
-can make.
+- **Small-order `R` that is not the identity** (`extra-small-order-r-holds-1`
+  to `-7`). The key is `A' = A + T`, where `A = [a]B` is the owner's key of
+  section 2 and `T` is a point of order 8. `A'` is not of small order, so it
+  passes condition 2. Set `R` to one of the seven standard small-order
+  strings other than the identity, compute `h`, and set `S = h * a mod L`.
+  Then `[S]B - [h]A' = -[h]T`, a small-order point. Change the recent
+  blockhash until that point is the `R` that was set. Then the plain equation
+  holds and `R` is in standard form, so only condition 4 rejects this
+  signature. Only the holder of `a` can make it.
+- **The computed point is `-R`** (`extra-computed-point-is-minus-r`). Take
+  `R = [r]B` and `S = h * a - r mod L`. Then `[S]B - [h]A = -R`. The standard
+  encodings of `R` and `-R` differ in one bit, the sign of `x`. Condition 6
+  rejects it. A checker that compared `y` alone would accept.
+
+The first sixteen were built and run in review. `Signature::verify` rejects
+every one. `Signature::verify_non_strict` accepts every one. So for each of
+the fourteen keys, a checker without condition 2 accepts a signature that
+anyone can make.
+
+The last eight were added on 2026-12-08 by the review of the checker's code.
+`Signature::verify` rejects every one; `verify_non_strict` was not run on
+them. Why they were needed: the checker's code refuses the identity as the
+computed point (section 9), so it rejects `small-order-r-identity` a second
+way, and that vector alone does not show that the test of `R` is there. With
+that test removed from the code, no earlier vector failed. All seven of
+`extra-small-order-r-holds-1` to `-7` do.
 
 The checker is stricter than Solana in two places, both on the `owner` key.
 Section 9 lists them, says why, and says how they are pinned. Section 9 also
@@ -612,17 +634,21 @@ The SDK's message types carry the same header and index rules:
 
 ### Test vectors
 
-Every rule has at least one vector. They will live in `vectors/signed-tx.json`,
-added with the parser, each with its expected result: accept with the two
-hashes, or the named error. The file gets its row in `vectors/README.md` in
-the same pull request. Real wallet transactions go in `vectors/wallet/`.
+Every rule has at least one vector. They are in `vectors/signed-tx.json`,
+written by `scripts/vectors/gen-signed-tx.mjs` on branch `feat/sig-checker`,
+each with its expected result: accept with the two hashes, or the named
+error. `vectors/README.md` there describes the file. The file and this
+section name the same vectors: 144 on 2026-12-08. A vector is added to both
+or to neither. Real wallet transactions go in `vectors/wallet/`. None is
+recorded yet.
 
 "A" is the legacy transaction of section 2 and "A0" its version 0 form. A
 vector marked `[run]` has been built once and run through Solana's parser and
 signature check, during the writing or the review of this note. Section 7
 gives the result. The vectors of rule 14 were also run through the Agave
-fork's compute budget code. Those bytes are not committed. The committed
-bytes arrive with `vectors/signed-tx.json` and are run again then.
+fork's compute budget code. Those bytes were not committed. The committed
+bytes are the ones in `vectors/signed-tx.json`. They were built again and
+run again: see the end of section 7.
 
 | Rule | Vector | How it is made |
 |---|---|---|
@@ -664,7 +690,7 @@ bytes arrive with `vectors/signed-tx.json` and are run again then.
 | 20 | `memo-bit-flipped` `[run]`, `r-bit-flipped` `[run]`, `s-bit-flipped` `[run]`, `s-plus-l` `[run]`, `signed-by-other-key` `[run]`, `owner-index-1-signature-0` `[run]` | A with one bit changed in the memo, in `R`, in `S`; `S` replaced by `S + L`; a valid signature from a different key; the owner at key 1 with its valid signature placed at index 0 |
 | 20 | `small-order-key-1` to `-14` `[run]` | Each string of section 3 as `owner` and as key 0, with a forged signature for which the plain equation holds. Section 3 says how it is built. |
 | 20 | `small-order-r-identity` `[run]`, `non-canonical-r` `[run]` | `R` is the identity, written `01 00 ... 00` and written `ee ff ... ff 7f`, with the `S` that makes the plain equation hold. Section 3 says how. |
-| 20 | `small-order-r-other-1` to `-7` `[run]` | The other seven standard small-order strings as `R`, with the `S` of A |
+| 20 | `small-order-r-other-1` to `-7` `[run]` | The other seven standard small-order strings as `R`, with the `S` of A. The plain equation does not hold for them, so condition 6 rejects them too. They do not show that condition 4 is there: `extra-small-order-r-holds-1` to `-7` below do. |
 | 20 | `refused-key-1` to `-14` `[run]` | Each key of the list in section 9 as `owner` and as key 0, in the shape of A, with a valid signature. Solana accepts all fourteen. The secret scalar of each key is public, so anyone can make these. |
 
 Vectors that break two rules at once. They pin the order of checks. Each has
@@ -694,6 +720,32 @@ different one.
 | 16 `NoMemo` | `order-no-memo-before-lookups` `[run]` | A valid signed version 0 transaction with only a `SetComputeUnitLimit` instruction and one address table lookup. Solana accepts it. | 17 |
 | 16 `NoMemo` | `order-no-memo-before-trailing` `[run]` | `no-memo` with `00` added | 18 |
 | 18 `TrailingBytes` | `order-trailing-before-owner` `[run]` | A with `00` added, checked with a key that is not in the transaction | 19 |
+
+Vectors added on 2026-12-08, when the code was built and when it was
+reviewed. Their names start with `extra-`. Eleven pin statements of sections
+4, 5 and 8 that had no vector, and two of the transactions the gas of section
+10 is measured on. Nine were added by the review of the code:
+`extra-most-gas`, the seven `extra-small-order-r-holds` and
+`extra-computed-point-is-minus-r`. Each was run through Solana's parser and
+signature check by `crates/sig-oracle`; the last column is its answer, in the
+words of section 7. None was run through the Agave fork's compute budget
+code.
+
+| Rule | Vector | How it is made | Solana |
+|---|---|---|---|
+| accept | `extra-empty-memo` | The shape of A with a memo of zero bytes. 170 bytes. `memoHash` is the hash of the empty string. | Accepts |
+| accept | `extra-memo-no-accounts` | A whose Memo instruction lists no account. 563 bytes. | Accepts |
+| accept | `extra-budget-after-memo` | A with a `SetComputeUnitPrice` instruction after the Memo instruction, and the ComputeBudget key after the Memo key. 608 bytes. | Accepts |
+| accept | `extra-owner-third-signer` | Three signers. The owner is key 2, marked read-only, and its signature is signature 2. 758 bytes. | Accepts |
+| accept | `extra-owner-key-twice-first-valid` | The owner's key is both key 0 and key 1. Signature 0 is valid and signature 1 is not. The first position counts (section 4). | Accepts. A validator drops it: signature 1 does not verify. |
+| 20 | `extra-owner-key-twice-second-valid` | The same with signature 1 valid and signature 0 not | The owner's signature fails |
+| accept | `extra-most-account-indexes` | The shape of A with an empty memo and the owner's index listed 794 times, the most that fits. Exactly 964 bytes. | Accepts |
+| accept | `extra-most-parser-work` | One instruction of each of the four ComputeBudget kinds, and a Memo instruction with an empty memo that lists the owner's index 726 times, the most that then fits. Exactly 964 bytes. | Accepts |
+| accept | `extra-most-gas` | `extra-most-parser-work` as a version 0 transaction, with 724 account indexes, and with a recent blockhash chosen so that the signature check costs the most. Exactly 964 bytes. The accepted transaction with the most gas found: section 10. | Accepts |
+| 13 | `extra-account-index-0x80`, `extra-account-index-0xff` | A with byte 168, the account index, set to `80`; set to `ff` | The parser rejects |
+| 17 | `extra-lookup-count-0x80` | A0 with its last byte, the lookup count, set to `80` | The parser rejects |
+| 20 | `extra-small-order-r-holds-1` to `-7` | Each of the seven standard small-order strings other than the identity as `R`, with a key and an `S` for which the plain equation holds. Section 3 says how. Only condition 4 rejects. | The owner's signature fails |
+| 20 | `extra-computed-point-is-minus-r` | The message of A with `R = [r]B` and `S = h * a - r`, so that the computed point is `-R`. Section 3 says how. | The owner's signature fails |
 
 ## 7. How the checker relates to Solana's own check
 
@@ -780,11 +832,23 @@ Later on 2026-12-08 the vectors were built again as committed bytes, in
 `vectors/signed-tx.json` on branch `feat/sig-checker`, and every one was run:
 through Solana's parser and signature check by `crates/sig-oracle`, through
 two more checkers written from this note, in JavaScript and in Rust, and
-through the contract. All four gave the result this note states, for all 124
-vectors named here. That run added the thirteen order vectors from
-`order-too-large-first` on, and it is the first run of `owner-absent` and of
-`small-order-r-other-1` to `-7`. The ComputeBudget code of the Agave fork was
-not run again.
+through the contract. All four gave the result this note states, for the 124
+vectors named here at that time. That run added the thirteen order vectors
+from `order-too-large-first` on, and it is the first run of `owner-absent`
+and of `small-order-r-other-1` to `-7`. The ComputeBudget code of the Agave
+fork was not run again.
+
+The twenty `extra-` vectors were added to the same file after that. All 144
+were run on 2026-12-08 through `crates/sig-oracle`, through its rules written
+in Rust and through the contract: 0 results differ from this note. The
+checker accepts 19 of the 144 and Solana accepts every one of those. The
+checker rejects 44 that Solana accepts, each under a rule of the list above.
+
+The order of checks was tested a second time on the same day, apart from the
+vectors: 12,054 transactions, each with one or two faults put into one of
+four valid shapes, with at least one transaction for every pair of the 22
+rules. A checker written from this section alone and the contract gave the
+same answer for every one. Those transactions are not in the repository.
 
 ## 8. What the checker returns, and what it does not check
 
@@ -1004,9 +1068,9 @@ The chance that a key made the ordinary way is one of the fourteen is
 negligible.
 
 The list is part of the checker's rule. Every implementation and the Rust
-reference must refuse exactly these fourteen. The pins are the vectors
-`refused-key-1` to `-14` of section 6: fourteen valid signed transactions
-that Solana accepts and the checker must answer with `BadSignature`. In the
+reference must refuse exactly these fourteen. The vectors `refused-key-1` to
+`-14` of section 6 pin the answer: fourteen valid signed transactions that
+Solana accepts and the checker must answer with `BadSignature`. In the
 experiment the tests `test_knownScalarKeys` and
 `test_validSignaturesTheWrapperRejects` pin the same keys on the wrapper, and
 its generator checks the list. The fourteen keys were also computed again,
@@ -1026,6 +1090,20 @@ not say the same thing.
 
 - The source of `solana-signature` 3.6.0 says `Signature::verify` "will
   switch to the zebra (ZIP-215) path as part of the SIMD-0376 cleanup"
+Those fourteen vectors do not show that the refusal is in the code. Tried on
+2026-12-08: with the refusal taken out of the checker's code, all 144 vectors
+still give their expected result, because the curve code does not verify
+these fourteen signatures either. What fails then is on branch
+`feat/sig-checker`: the tests of `Ed25519.sol` in
+`contracts/evm/test/sig/Ed25519.t.sol`, which compare the refused list with
+the list the vector script derives, and one recorded signature in
+`vectors/ed25519/edge-cases.json`, by one of the fourteen keys.
+
+The same holds for the first difference, for the refusal of the identity as
+the computed point, and for condition 1 of section 3. No signed transaction
+among the 144 isolates one of them, and tests of the ed25519 code alone pin
+them.
+
   (`src/lib.rs`, lines 119 to 120; also lines 87 to 88). The ZIP-215 rule
   multiplies the equation by 8 and accepts small-order points and encodings
   that are not in standard form. It is what `verify_non_strict` does today.
