@@ -247,10 +247,12 @@ puts that struct below, across, on and above the range the curve engine
 writes to and fails if a byte of it changes.
 
 **Gas.** `snapshots/sig-checker.json` holds the gas of one `check` for
-sixteen synthetic transactions, on Prague and on Osaka: 435,189 gas for a
+seventeen synthetic transactions, on Prague and on Osaka: 435,189 gas for a
 typical version 2 memo, 530,503 for the largest shape the page builds, and
-584,344 for the most expensive accepted transaction found, 600,572 at the
-Osaka price. Reading the transaction is 2 to 6 percent of a check. The
+590,124 for the most expensive accepted transaction found, 606,352 at the
+Osaka price. Allow about 591,000 and 607,000: the gas test fails if a
+measured check is above those figures. Reading the transaction is 2 to 6
+percent of a check. The
 tables, the split and what the numbers leave out are in
 [docs/results/2026-12-08-sig-checker-gas.md](../../docs/results/2026-12-08-sig-checker-gas.md).
 
@@ -433,12 +435,12 @@ not describe the new design.
 | `test/sig/Ed25519Memory.t.sol` | The memory guarantee above, with the caller's memory ending below, inside and above the range the engine writes to, with a pointer that is not a multiple of 32 and with dirty memory above it; for valid signatures and for each kind of rejection; and as a fuzz test. Also the engine alone, to show what the guard is for. |
 | `test/sig/Sha512.t.sol` | The SHA-512 against `@noble/hashes` for every message length from 0 to 1,152 bytes and for 156 messages of one repeated byte, and against NIST for the three examples of FIPS 180-2 and 149 messages of its validation program (`vectors/sha512/`). |
 | `test/sig/Ed25519Gas.t.sol` | Measures the gas and the code size and writes `snapshots/ed25519.json`. |
-| `test/sig/SolanaSigChecker.t.sol` | `check` on every vector of `vectors/signed-tx.json`: 135 signed transactions, each with its two hashes or the exact four bytes of its error. The worked example of the note with the values the note prints. The memo hash against the approval ids of `vectors/approval.json`. Every strict prefix of three accepted transactions. Fuzz: bytes after the message, one changed bit, a changed bit in another signer's signature, and random bytes, which must give a named error and never a panic. |
+| `test/sig/SolanaSigChecker.t.sol` | `check` on every vector of `vectors/signed-tx.json`: 144 signed transactions, each with its two hashes or the exact four bytes of its error. The worked example of the note with the values the note prints. The memo hash against the approval ids of `vectors/approval.json`. Every strict prefix of three accepted transactions. Each of the 256 bits of the owner key, the Memo key and the ComputeBudget key, with the error a changed bit must give. Fuzz: bytes after the message, one changed bit, a changed bit in another signer's signature, and random bytes, which must give a named error and never a panic. |
 | `test/sig/SolanaMessage.t.sol` | The parser on every value of its small fields: every one-byte and two-byte form of a length in place of the data length of the worked example, 32,896 transactions; every value of each one-byte field; rule 13 for every key count from 1 to 127 with the offending index at each place of the list. |
 | `test/sig/SolanaSigCheckerMemory.t.sol` | The parser's data across the signature check: the struct the parser returns, a copy of the memo and the caller's other memory must be unchanged, and `check` must give the same result, with memory in sixty states. |
 | `test/sig/SolanaSigCheckerBytecode.t.sol` | The scan of the checker's bytecode, and a recorded run of the accounts it touches. |
 | `test/sig/SolanaSigCheckerCorpus.t.sol` | The differential test: the committed sample of 200 generated cases, and the large corpus when `scripts/sig-fuzz.sh` has made one. |
-| `test/sig/SolanaSigCheckerGas.t.sol` | Measures the gas of the whole check and the code size, writes `snapshots/sig-checker.json`, and fails if a figure is more than 5 percent above `gas-baseline/sig-checker.json`. |
+| `test/sig/SolanaSigCheckerGas.t.sol` | Measures the gas of the whole check and the code size, writes `snapshots/sig-checker.json`, and fails if a figure is more than 5 percent above `gas-baseline/sig-checker.json`, or if a whole check is above the most the documents state: 591,000 gas on Prague and 607,000 on Osaka. |
 
 `test/sig/Ed25519Caller.sol`, `test/sig/Ed25519Probe.sol` and
 `test/sig/SolanaSigCheckerProbe.sol` are test code: the first is the smallest

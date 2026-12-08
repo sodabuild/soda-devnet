@@ -55,7 +55,7 @@ about that one. The mode reports the other three answers apart: the parser
 rejects, the owner's signature fails, the owner is not a signer.
 
 It prints every vector the checker rejects and Solana accepts, with its
-rule. Today: 44 of 135 vectors. Rule 1 (longer than 964 bytes), 13 in a
+rule. Today: 44 of 144 vectors. Rule 1 (longer than 964 bytes), 13 in a
 version 0 transaction with lookups, 14a, 14b, 14c, 15, 16, 17, and the
 fourteen refused keys under rule 20.
 
