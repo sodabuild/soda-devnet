@@ -397,9 +397,9 @@ shred carries (`shred/wire-format/src/constants.rs:129` in the Agave fork), so
 a transaction of that size touches at most two such shreds. The publication
 proof depends on that; `publication-proof.md` will own the argument. One point
 for that note: a resigned data shred carries 899 bytes (`constants.rs:130`).
-The same argument with 899 gives a limit of 900 bytes. Four of the five
-shapes in the table above stay under 900 with the largest memo. The last one,
-at 902, does not.
+The same argument with 899 gives a limit of 900 bytes. Of the five shapes in
+the table of signed sizes above, four stay under 900 with the largest memo.
+The last one, at 902, does not.
 
 ## 7. Replay protection
 
