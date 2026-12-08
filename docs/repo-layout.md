@@ -10,13 +10,18 @@ its first code, so the tree never holds empty placeholders.
 spec/                 interface notes that the parts are built against
 vectors/              test data shared by Solidity, TypeScript and Rust
 contracts/evm/        the contracts on the destination chain
+  foundry.toml          Foundry project; its compiler settings decide
+                        account addresses                                 exists
+  lib/forge-std/        Foundry's test library, a git submodule           exists
   src/account/          SodaAccount, SodaAccountFactory, ApprovalLib      planned
   src/sig/              SolanaSigChecker, SolanaMessage                   planned
   src/lightclient/      AlpenglowLightClientV2                            planned
   src/verifier/         PublicationVerifier, FinalityOnlyVerifier         planned
   src/lib/              ShredMerkle, BLS helpers                          planned
   src/interfaces/                                                         planned
-  test/ script/ abi/    tests, deploy scripts, tracked build output       planned
+  test/*.t.sol          Foundry tests                                     exists
+  test/prototype/       Foundry tests that pin the prototype              exists
+  script/ abi/          deploy scripts, tracked build output              planned
   spikes/               throwaway experiments, for example ed25519 gas    planned
   AlpenglowSim.sol      the prototype contracts                           exists
   test/*.mjs            the prototype's tests against a local node        exists
@@ -60,11 +65,20 @@ docs/                 this page, the trust model, runbooks
   scripts find each other by relative path, and a move would break them for no
   gain.
 - **New contract code goes under `contracts/evm/src/`.** It is built and tested
-  with Foundry. The prototype keeps its own `compile.mjs`.
+  with Foundry, with the settings in `contracts/evm/foundry.toml`. Its tests
+  are `*.t.sol` files under `contracts/evm/test/`. The prototype keeps its own
+  `compile.mjs`, and Foundry compiles the prototype only to test it.
+- **Tests that pin the prototype live in `contracts/evm/test/prototype/`.**
+  The pull request that deletes a prototype contract deletes its tests there.
+- **Solidity libraries are git submodules under `contracts/evm/lib/`,** each
+  pinned to a release tag and recorded in `contracts/evm/foundry.lock`. Clone
+  with `--recurse-submodules`, or run `git submodule update --init --recursive`.
 - **`spec/` and `vectors/` are top level** because every part depends on them
   and several of them decide account addresses.
 - **Build output is not committed,** with one exception: `contracts/evm/abi/`
-  holds the ABI files other parts import, written by the build.
+  holds the ABI files other parts import, written by the build. Foundry writes
+  to `contracts/evm/forge-out/` and `forge-cache/`; the prototype's
+  `compile.mjs` writes to `contracts/evm/out/`. All three are git-ignored.
 - **Package manager.** The prototype uses npm with one lock file per folder.
   The repository becomes one pnpm workspace in the pull request that adds the
   first shared package, because the relayer, the page and the SDK will import
