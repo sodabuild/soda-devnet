@@ -192,13 +192,17 @@ uint256    = decimal                      ; value at most 2^256 - 1
 decimal    = "0" / ( nonzero *DIGIT )
 nonzero    = %x31-39
 
-hex20      = %s"0x" 40hexdig
-hex32      = %s"0x" 64hexdig
-hexdig     = DIGIT / %x61-66              ; 0-9 and a-f, lower case only
+hex20      = %s"0x" 40lowhex
+hex32      = %s"0x" 64lowhex
+lowhex     = DIGIT / %x61-66              ; 0-9 and a-f, lower case only
 
 base58     = 32*44b58                     ; decodes to exactly 32 bytes
 b58        = %x31-39 / %x41-48 / %x4A-4E / %x50-5A / %x61-6B / %x6D-7A
 ```
+
+`DIGIT` is the core rule of RFC 5234, `%x30-39`. The hex rule is named
+`lowhex` on purpose. ABNF rule names are not case-sensitive, so a rule named
+`hexdig` would be the core rule `HEXDIG`, which also allows `A` to `F`.
 
 Rules the grammar cannot express:
 
