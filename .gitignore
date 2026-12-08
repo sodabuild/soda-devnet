@@ -16,6 +16,9 @@ next-env.d.ts
 # purpose.
 forge-out/
 forge-cache/
+# The generated corpus of the signature checker's differential test
+# (scripts/sig-fuzz.sh). A small fixed sample of it is committed in vectors/.
+fuzz-corpus/
 cache/
 broadcast/
 lcov.info
