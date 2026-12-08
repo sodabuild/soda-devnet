@@ -151,11 +151,11 @@ contract Ed25519Probe {
         }
     }
 
-    /// keccak256 of memory from 0x40 up to `end`: the free memory pointer,
-    /// the zero word and everything allocated.
+    /// keccak256 of all memory below `end`: the scratch space, the free
+    /// memory pointer, the zero word and everything allocated.
     function _hashMemory(uint256 end) private pure returns (bytes32 digest) {
         assembly ("memory-safe") {
-            digest := keccak256(0x40, sub(end, 0x40))
+            digest := keccak256(0x00, end)
         }
     }
 
@@ -167,9 +167,9 @@ contract Ed25519Probe {
 
     /// `Ed25519.verify` called with memory in the given state.
     /// @return ok The library's answer.
-    /// @return intact True if every byte from 0x40 to the free memory
-    ///         pointer is the same after the call as before it. That range
-    ///         holds the pointer itself.
+    /// @return intact True if every byte below the free memory pointer is the
+    ///         same after the call as before it. That range holds the
+    ///         scratch space and the pointer itself.
     /// @return freeBefore The free memory pointer before the call.
     /// @return freeAfter The free memory pointer after it.
     function verifyInMemoryState(

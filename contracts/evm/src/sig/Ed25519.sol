@@ -76,7 +76,7 @@ import {p, a, gx, gy} from "scl-curve/fields/SCL_wei25519.sol";
 /// make none of the checks 1 to 4.
 ///
 /// Three properties of the curve code need care here. Each has a test in
-/// test/sig/Ed25519.t.sol.
+/// test/sig/.
 ///
 ///   - `ecGenMulmuladdB4W` writes to the fixed memory range 0x880 to 0x93f
 ///     and leaves the free memory pointer at the constant 0x880. See
@@ -94,12 +94,13 @@ import {p, a, gx, gy} from "scl-curve/fields/SCL_wei25519.sol";
 /// the free memory pointer when one of them is entered. On return:
 ///
 ///   - the free memory pointer is F again;
-///   - every byte from 0x40 up to F is what it was at entry;
+///   - every byte below F is what it was at entry. That covers Solidity's
+///     scratch space at 0x00 to 0x3f, the pointer itself, the zero word at
+///     0x60 and everything the caller allocated;
 ///   - memory at F and above is unspecified.
 ///
 /// The result does not depend on what memory at F and above held at entry.
-/// F does not have to be a multiple of 32. The two words at 0x00 and 0x20
-/// are Solidity's scratch space and are not written here.
+/// F does not have to be a multiple of 32.
 ///
 /// Why this holds. Every write is listed, in the order of execution. "The
 /// pointer" is the free memory pointer.
@@ -145,8 +146,10 @@ import {p, a, gx, gy} from "scl-curve/fields/SCL_wei25519.sol";
 /// across the fixed range. The engine overwrites that part of them in step
 /// f. By then the hash has been computed, and step g puts the bytes back.
 ///
-/// The engine also reverts with its own error word if the modexp precompile
-/// fails. That precompile fails only when it runs out of gas.
+/// The library reverts in one case only: a call to the modexp precompile
+/// fails. The engine and `ModInv` then revert with their own error word and
+/// `_modexp` with no data. With these inputs that precompile fails only when
+/// it runs out of gas.
 ///
 /// COMPILER SETTINGS
 ///

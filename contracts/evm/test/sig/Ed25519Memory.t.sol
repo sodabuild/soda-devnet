@@ -6,8 +6,8 @@ import {Ed25519Vectors} from "./Ed25519Vectors.sol";
 
 /// The memory guarantee of `Ed25519.verify` and `Ed25519.verifyMemory`,
 /// stated under "Memory" in src/sig/Ed25519.sol: on return the free memory
-/// pointer is where it was, every byte from 0x40 up to it is unchanged, and
-/// the answer does not depend on what lay above it.
+/// pointer is where it was, every byte below it is unchanged, and the answer
+/// does not depend on what lay above it.
 ///
 /// The curve engine the library calls writes six words at the fixed address
 /// 0x880 and leaves the pointer at 0x880. The first tests show that on the

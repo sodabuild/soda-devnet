@@ -221,9 +221,9 @@ that Solana accepts:
   wrong for them. `refusesKey` lists them.
 
 **Memory.** Both functions are safe to call with memory in any state. On
-return the free memory pointer is where it was at entry, every byte from
-`0x40` up to it is unchanged, and the memory above it is unspecified. The
-result does not depend on what the memory above the pointer held. This needs
+return the free memory pointer is where it was at entry, every byte below it
+is unchanged, and the memory at and above it is unspecified. The result does
+not depend on what the memory above the pointer held. This needs
 saying because the curve engine underneath writes six words at the fixed
 address `0x880` and leaves the pointer at `0x880`; the library saves and
 restores around it. The argument is in the file's header under "Memory", and
