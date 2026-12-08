@@ -2,6 +2,7 @@
 pragma solidity 0.8.28;
 
 import {Test} from "forge-std/Test.sol";
+import {ISignatureChecker} from "../src/interfaces/ISignatureChecker.sol";
 
 /// The compiler settings each contract was really built with, read from the
 /// build output. The settings decide the bytecode and so every account
@@ -55,7 +56,10 @@ contract CompilerSettingsTest is Test {
     /// The signature checker's code is built without it, with every other
     /// setting the same.
     function test_theSignatureCheckerIsBuiltWithoutTheIrPipeline() public view {
-        string[3] memory paths = [
+        string[6] memory paths = [
+            "SolanaSigChecker.sol/SolanaSigChecker.json",
+            "SolanaSigCheckerProbe.sol/SolanaSigCheckerProbe.json",
+            "SolanaSigChecker.t.sol/SolanaSigCheckerTest.json",
             "Ed25519Caller.sol/Ed25519Caller.json",
             "Ed25519Probe.sol/Ed25519Probe.json",
             "Ed25519.t.sol/Ed25519Test.json"
@@ -91,7 +95,32 @@ contract CompilerSettingsTest is Test {
         );
     }
 
+    /// The way a contract of the IR side reaches the signature checker: it
+    /// imports the interface from src/interfaces/, which both sides may
+    /// import, and is given the address of a checker deployed from the build
+    /// output. Here: the worked example of spec/signature-checker.md,
+    /// section 2, with the two hashes the note prints.
+    function test_theCheckerIsCalledThroughItsInterfaceFromTheIrSide() public {
+        ISignatureChecker checker = ISignatureChecker(vm.deployCode("SolanaSigChecker.sol:SolanaSigChecker"));
+        assertEq(
+            address(checker).code,
+            vm.parseJsonBytes(_artifact("SolanaSigChecker.sol/SolanaSigChecker.json"), ".deployedBytecode.object")
+        );
+        string memory vectors = vm.readFile("../../vectors/signed-tx.json");
+        assertEq(vm.parseJsonString(vectors, ".cases[0].name"), "a-legacy");
+        bytes memory signedTx = vm.parseJsonBytes(vectors, ".cases[0].signedTx");
+        bytes32 owner = 0xd75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a;
+        (bytes32 memoHash, bytes32 txHash) = checker.check(owner, signedTx);
+        assertEq(memoHash, 0x5562e690e48b453a00754a64b39b5229e26706d42648d1c66c8ad6a9772ff216);
+        assertEq(txHash, 0x1259749cca2df0b6c79eed3266efbe1f874c7d24b2ce1a0856fa9d199e719ba8);
+
+        signedTx[200] ^= 0x01;
+        vm.expectRevert(ISignatureChecker.BadSignature.selector);
+        checker.check(owner, signedTx);
+    }
+
     /// This test itself is on the IR side: it imports nothing from src/sig/.
+    /// The interface it imports is in src/interfaces/.
     function test_thisTestIsBuiltThroughTheIrPipeline() public view {
         string memory json = _artifact("CompilerSettings.t.sol/CompilerSettingsTest.json");
         _checkShared(json, "CompilerSettings.t.sol");
