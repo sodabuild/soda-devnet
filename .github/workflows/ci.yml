@@ -55,9 +55,11 @@ jobs:
       - run: forge fmt --check
       - run: forge build
       - run: forge test -vvv
-      # The tests rewrite snapshots/ed25519.json with the gas they measured.
-      # A difference from the committed file means the gas or the code size
-      # of the signature check changed: commit the new file and say why.
+      # The tests rewrite snapshots/ed25519.json and snapshots/sig-checker.json
+      # with the gas they measured. A difference from the committed files
+      # means the gas or the code size of the signature checker changed:
+      # commit the new file and say why. A rise of more than 5 percent over
+      # gas-baseline/ already failed the tests above.
       - run: git diff --exit-code -- snapshots
 
   # The generated test data in vectors/ is what its scripts write, and every
@@ -77,8 +79,9 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm run check
 
-  # Solana's own signature check over the ed25519 vectors: every expected
-  # result in the files must be what solana-signature answers.
+  # Solana's own code over the vectors: every expected result in the files
+  # must be what solana-signature and agave-transaction-view answer, and what
+  # the signature checker's rules, written a second time in Rust, give.
   sig-oracle:
     runs-on: ubuntu-latest
     defaults:
@@ -87,11 +90,31 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       # Keep this equal to the channel in crates/sig-oracle/rust-toolchain.toml.
-      - run: rustup toolchain install 1.97.1 --profile minimal --component rustfmt
+      - run: rustup toolchain install 1.99.1 --profile minimal --component rustfmt
       - run: cargo --version
       - run: cargo fmt --check
       - run: cargo test --locked
       - run: cargo run --release --locked -- ed25519 ../../vectors/ed25519
+      - run: cargo run --release --locked -- tx ../../vectors/signed-tx.json
+      # The committed sample of the fuzz corpus is what the generator writes.
+      - run: cargo run --release --locked -- fuzz check 200 ../../vectors/signed-tx-fuzz-sample.jsonl
+
+  # The differential test of the signature checker: 10,000 generated
+  # transactions. sig-oracle works out what Solana's own code and the rules
+  # written in Rust say about each, and the contract must give the same.
+  sig-fuzz:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      # Keep this equal to the channel in crates/sig-oracle/rust-toolchain.toml.
+      - run: rustup toolchain install 1.99.1 --profile minimal
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          # Keep this equal to the version in contracts/evm/README.md.
+          version: v1.10.0
+      - run: bash scripts/sig-fuzz.sh 10000
 
   web:
     runs-on: ubuntu-latest
