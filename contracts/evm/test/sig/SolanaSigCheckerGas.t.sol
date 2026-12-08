@@ -40,9 +40,23 @@ import {SolanaSigCheckerProbe} from "./SolanaSigCheckerProbe.sol";
 /// above its baseline, or has no baseline. The snapshot file moves with
 /// every change. The baseline moves only when someone edits it, in a commit
 /// that says why.
+///
+/// THE STATED MOST. The documents tell a caller what to allow for the most
+/// expensive check the checker can accept: `MOST_PRAGUE` and `MOST_OSAKA`
+/// below. `test_gas_snapshot` fails if a whole check it measures is above
+/// the stated figure, or if the highest is more than 1,000 gas below it. So
+/// the figure in the documents cannot fall behind a costlier transaction
+/// added here, and it cannot be left too high after a saving. A gas ceiling
+/// set from the documents rests on this.
 contract SolanaSigCheckerGasTest is SignedTxVectors {
     string private constant GROUP = "sig-checker";
     string private constant BASELINE = "gas-baseline/sig-checker.json";
+
+    /// What docs/results/2026-12-08-sig-checker-gas.md says to allow for one
+    /// check of the most expensive accepted transaction, with modexp at the
+    /// Prague price and at the Osaka price. Change them with that document.
+    uint256 private constant MOST_PRAGUE = 591_000;
+    uint256 private constant MOST_OSAKA = 607_000;
 
     SolanaSigCheckerProbe private probe;
     Ed25519Caller private verifier;
@@ -134,10 +148,11 @@ contract SolanaSigCheckerGasTest is SignedTxVectors {
     }
 
     /// Vectors of vectors/signed-tx.json: the worked example, the largest
-    /// shape a page builds, and five ways to fill a transaction to the
-    /// 964-byte limit. The last is the one with the most work for the
-    /// parser.
-    function _vectorNames() private pure returns (string[9] memory) {
+    /// shape a page builds, and six ways to fill a transaction to the
+    /// 964-byte limit. `extra-most-parser-work` is the one with the most
+    /// work for the parser. `extra-most-gas` adds the most work for the
+    /// signature check: the most gas found for an accepted transaction.
+    function _vectorNames() private pure returns (string[10] memory) {
         return [
             "a-legacy",
             "a-v0",
@@ -147,7 +162,8 @@ contract SolanaSigCheckerGasTest is SignedTxVectors {
             "size-964",
             "memo-793-bytes",
             "extra-most-account-indexes",
-            "extra-most-parser-work"
+            "extra-most-parser-work",
+            "extra-most-gas"
         ];
     }
 
@@ -175,7 +191,7 @@ contract SolanaSigCheckerGasTest is SignedTxVectors {
 
         // Vectors of the signature checker.
         string memory json = _readVectors();
-        string[9] memory names = _vectorNames();
+        string[10] memory names = _vectorNames();
         for (uint256 i = 0; i < names.length; i++) {
             Case memory c = _named(json, names[i]);
             assertTrue(c.accept, names[i]);
@@ -207,6 +223,7 @@ contract SolanaSigCheckerGasTest is SignedTxVectors {
         }
 
         _guard();
+        _statedMost();
     }
 
     /// The gas of the frame of a `check` that reverts.
@@ -226,6 +243,36 @@ contract SolanaSigCheckerGasTest is SignedTxVectors {
         assembly ("memory-safe") {
             revert(add(result, 0x20), mload(result))
         }
+    }
+
+    /// No whole check measured is above the figure the documents state, and
+    /// the highest is within 1,000 gas of it.
+    function _statedMost() private view {
+        uint256 highestPrague;
+        uint256 highestOsaka;
+        for (uint256 i = 0; i < recordedNames.length; i++) {
+            string memory name = recordedNames[i];
+            uint256 value = recordedValues[i];
+            if (_startsWith(name, "check/")) {
+                assertLe(value, MOST_PRAGUE, string.concat(name, ": above the stated most, Prague"));
+                if (value > highestPrague) highestPrague = value;
+            } else if (_startsWith(name, "osaka/check/")) {
+                assertLe(value, MOST_OSAKA, string.concat(name, ": above the stated most, Osaka"));
+                if (value > highestOsaka) highestOsaka = value;
+            }
+        }
+        assertGe(highestPrague + 1000, MOST_PRAGUE, "the stated most is more than 1,000 above any check, Prague");
+        assertGe(highestOsaka + 1000, MOST_OSAKA, "the stated most is more than 1,000 above any check, Osaka");
+    }
+
+    function _startsWith(string memory text, string memory prefix) private pure returns (bool) {
+        bytes memory t = bytes(text);
+        bytes memory p = bytes(prefix);
+        if (t.length < p.length) return false;
+        for (uint256 i = 0; i < p.length; i++) {
+            if (t[i] != p[i]) return false;
+        }
+        return true;
     }
 
     /// No figure may be more than 5 percent above its baseline, and every

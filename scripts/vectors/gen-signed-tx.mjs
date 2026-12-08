@@ -873,6 +873,69 @@ extra("extra-empty-memo", "accept", SOLANA.accepts, signed(message({header: [1, 
     assert(tx.length === 964, `extra-most-parser-work is 964 bytes, got ${tx.length}`);
     extra("extra-most-parser-work", "accept", SOLANA.accepts, tx, `One instruction of each of the four ComputeBudget kinds, and a Memo instruction with an empty memo that lists the owner's index ${count} times, the most that then fits. Exactly 964 bytes. The accepted transaction with the most work for the parser.`);
 }
+{
+    // The most gas found for an accepted transaction. Two things are added
+    // to `extra-most-parser-work`.
+    //
+    // It is a version 0 transaction: 335 gas more for the parser, and two
+    // account indexes fewer.
+    //
+    // And its recent blockhash is chosen so that the signature check does
+    // the most work. The check multiplies with the two numbers S and h, two
+    // bits of each at a time, and does one addition for each of those places
+    // unless all four bits are zero. With a blockhash taken as it comes,
+    // about 8 of the 126 places are skipped. Here none is. An owner can
+    // search for such a blockhash, so a gas ceiling has to allow for it.
+    //
+    // The blockhash is BLOCKHASH with a counter in its first three bytes.
+    // MOST_GAS_COUNTER is the first counter from 0 with no place skipped.
+    // `node gen-signed-tx.mjs --search-most-gas` searches again and prints
+    // it. The search signs a few thousand transactions, so it is not run
+    // every time: the constant is checked instead.
+    const MOST_GAS_COUNTER = 2197;
+    const withOne = signed(
+        message({
+            v0: true, header: [1, 0, 2], keys: [OWNER_KEY, BUDGET_PROGRAM, MEMO_PROGRAM],
+            instructions: [budget("heap"), budget("limit"), budget("price"), budget("loaded"), instruction(2, [0], [])],
+        }),
+        [OWNER_SEED],
+    ).length;
+    const count = 964 - withOne;
+    const build = (counter) => {
+        const blockhash = BLOCKHASH.slice();
+        blockhash[0] = counter & 0xff;
+        blockhash[1] = (counter >> 8) & 0xff;
+        blockhash[2] = counter >> 16;
+        const msg = message({
+            v0: true, header: [1, 0, 2], keys: [OWNER_KEY, BUDGET_PROGRAM, MEMO_PROGRAM], blockhash,
+            instructions: [budget("heap"), budget("limit"), budget("price"), budget("loaded"), instruction(2, new Uint8Array(count), [])],
+        });
+        return {msg, tx: signed(msg, [OWNER_SEED])};
+    };
+    /** The places, of 126, where the multiplication with S and h skips its addition. -1 if the top place is empty. */
+    const skipped = ({msg, tx}) => {
+        const s = leToBig(tx.slice(33, 65));
+        const h = hashScalar(tx.slice(1, 33), OWNER_KEY, msg);
+        const pair = (n, place) => (n >> BigInt(2 * place)) & 3n;
+        assert(s >> 252n === 0n && h >> 252n === 0n, "S and h are below 2^252");
+        if (pair(s, 125) === 0n && pair(h, 125) === 0n) return -1;
+        let empty = 0;
+        for (let place = 0; place < 125; place++) if (pair(s, place) === 0n && pair(h, place) === 0n) empty++;
+        return empty;
+    };
+    if (process.argv.includes("--search-most-gas")) {
+        for (let counter = 0; counter < 1 << 24; counter++) {
+            if (skipped(build(counter)) !== 0) continue;
+            console.log(`MOST_GAS_COUNTER = ${counter}`);
+            process.exit(0);
+        }
+        throw new Error("no counter found");
+    }
+    const found = build(MOST_GAS_COUNTER);
+    assert(found.tx.length === 964, `extra-most-gas is 964 bytes, got ${found.tx.length}`);
+    assert(skipped(found) === 0, "extra-most-gas: the multiplication skips no addition. Search again with --search-most-gas.");
+    extra("extra-most-gas", "accept", SOLANA.accepts, found.tx, `extra-most-parser-work as a version 0 transaction, with ${count} account indexes, and with a recent blockhash chosen so that the signature check skips none of its additions. Exactly 964 bytes. The accepted transaction with the most gas found.`);
+}
 extra("extra-memo-no-accounts", "accept", SOLANA.accepts, signed(message({header: [1, 0, 1], keys: [OWNER_KEY, MEMO_PROGRAM], instructions: [instruction(1, [], MEMO_A)]}), [OWNER_SEED]), "A whose Memo instruction lists no account.", {memoId: MEMO_A_ID});
 extra("extra-budget-after-memo", "accept", SOLANA.accepts, signed(message({header: [1, 0, 2], keys: [OWNER_KEY, MEMO_PROGRAM, BUDGET_PROGRAM], instructions: [instruction(1, [0], MEMO_A), instruction(2, [], BUDGET.price)]}), [OWNER_SEED]), "A with a SetComputeUnitPrice instruction after the Memo instruction, and the ComputeBudget key after the Memo key.", {memoId: MEMO_A_ID});
 extra(

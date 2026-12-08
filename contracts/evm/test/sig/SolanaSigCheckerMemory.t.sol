@@ -196,7 +196,7 @@ contract SolanaSigCheckerMemoryTest is SignedTxVectors {
                 _checkWholeCheck(c, _state(sizes[j], 7, 0x3000));
             }
         }
-        assertEq(accepted, 18);
+        assertEq(accepted, 19);
     }
 
     /// Every rejected vector gives its error in a state where the caller's
