@@ -48,6 +48,7 @@ project owner decides. "Both" means the two maintainers agree in review.
 | A8 | `chainId` is `uint64` | Yes | Both | |
 | A9 | The free-text `action=` label of version 1 is dropped | Dropped | Owner | |
 | A10 | What a wallet shows when it signs an approval. Section 8 of the note cannot be finished without it. | Unknown; the note says so | Both | The wallet capture of S1 |
+| A11 | Order of the fields in the memo and in the `Approval` struct. The struct order is part of the ABI of `submit`. | The type first, then the order of section 1 of the note | Both | |
 
 A4, A5 and A6 are rules of the account and belong in `account.md`.
 `approval.md` repeats them only where a field's meaning depends on them.

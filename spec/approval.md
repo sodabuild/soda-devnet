@@ -28,7 +28,9 @@ Related notes:
 ## 1. Fields
 
 An approval has eleven fields. The order below is the order in the memo and
-in the Solidity struct.
+in the Solidity struct. **Default, not confirmed:** this order, with the type
+first. The struct order is part of the ABI of `submit`, so it freezes with
+this note.
 
 | # | Field | Solidity type | Memo label | Text encoding | Meaning |
 |---|---|---|---|---|---|
@@ -254,7 +256,8 @@ give the full order of checks, the fee payment and the events.
    block.chainid`, `a.account == address(this)`, `a.owner` is the account's
    owner, `a.nonce` is the current nonce, and the deadline rule of section 7.
 2. Check the type rules of section 2. For `execute` this includes
-   `a.dataHash == keccak256(data)`. For the other two types it includes
+   `a.dataHash == keccak256(data)` and `a.sourceNetwork` equal to the
+   verifier's `sourceNetwork()`. For the other two types it includes
    `data.length == 0`.
 3. Build the memo bytes from `a` with the layout of section 3.
 4. `approvalId = keccak256(memo)`.
