@@ -13,8 +13,23 @@ src = "src"
 test = "test"
 script = "script"
 libs = ["lib"]
-remappings = ["forge-std/=lib/forge-std/src/"]
 auto_detect_remappings = false
+# Each library is a git submodule pinned to one commit (foundry.lock).
+#   scl-curve/    SmoothCryptoLib at d714e98: the curve arithmetic the
+#                 signature checker uses.
+#   scl-sha512/   SmoothCryptoLib 0.2.1 at 5d261bd, its hash/ folder only: the
+#                 SHA-512. Nothing else of 0.2.1 can be imported by this name.
+# The older copy imports its own files as "@solidity/...", so that prefix is
+# mapped to it for files inside it.
+remappings = [
+    "forge-std/=lib/forge-std/src/",
+    "scl-curve/=lib/crypto-lib-pre-opt/src/",
+    "scl-sha512/=lib/crypto-lib/src/hash/",
+    "lib/crypto-lib-pre-opt/:@solidity/=lib/crypto-lib-pre-opt/src/",
+]
+# The tests read the shared test data, and test/CompilerSettings.t.sol reads
+# the build output to check the settings each contract was compiled with.
+fs_permissions = [{ access = "read", path = "../../vectors" }, { access = "read", path = "forge-out" }]
 
 # The prototype's compile.mjs writes to out/. Foundry gets its own folders so
 # neither build deletes or overwrites the other's files. Both are git-ignored.
@@ -34,6 +49,29 @@ evm_version = "prague"
 optimizer = true
 optimizer_runs = 200
 via_ir = true
+
+# ADDRESS: the signature checker is the one exception to `via_ir = true`.
+# Everything under src/sig/, and the two SmoothCryptoLib copies it imports,
+# is compiled with via_ir = false and every other setting above unchanged.
+# The older curve code does not compile through the IR pipeline at all, and
+# the SHA-512 costs about sixteen times more gas with it. See README.md, "The
+# signature checker's settings".
+#
+# forge compiles a file together with everything it imports, with one set of
+# settings. So a file that imports from src/sig/ is compiled without the IR
+# pipeline too, wherever it lives. The last two entries stop that from
+# happening unnoticed to code whose bytecode decides an address: if such a
+# file imports from src/sig/, the build fails with "Found incompatible
+# settings restrictions". Reach the checker through an interface in
+# src/interfaces/ instead.
+additional_compiler_profiles = [{ name = "sig", via_ir = false }]
+compilation_restrictions = [
+    { paths = "src/sig/**", via_ir = false },
+    { paths = "lib/crypto-lib/**", via_ir = false },
+    { paths = "lib/crypto-lib-pre-opt/**", via_ir = false },
+    { paths = "src/{account,lightclient,verifier,lib}/**", via_ir = true },
+    { paths = "AlpenglowSim.sol", via_ir = true },
+]
 
 # ADDRESS: no metadata is appended to the bytecode. With the default, a
 # changed comment or file path changes the bytecode and moves every account.
