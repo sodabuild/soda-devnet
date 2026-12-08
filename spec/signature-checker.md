@@ -400,7 +400,7 @@ account indexes beyond the range check in rule 13.
 The older Memo program `Memo1UhkJRfHyvLMcVucJwxXeuD728EqVDDwQDxFMNo` and the
 newer `Memo4c2pN8afCj432Lb7RMVKi9PbQnnW7ewFFaV3oAH` (lines 10 to 12 and 20 to
 22 of the same file) are different programs. An instruction for either is not
-a Memo instruction here. Under the default of rule 14 it is rejected.
+a Memo instruction here. Rule 14a rejects it.
 
 ## 6. Checks and errors
 
@@ -424,11 +424,12 @@ two correct implementations can return different errors for the same bytes.
      index in turn.
   4. The data length: rule 2, then rule 11.
   5. The data: rule 2.
-  6. Rule 14, then rule 15.
+  6. Rule 14a, then 14b, then 14c, then rule 15.
 
   So an instruction that is malformed and also not allowed gets the error for
   its form. Rules 14 and 15 are never checked on an instruction that has not
-  been read to its end.
+  been read to its end. A ComputeBudget instruction with an account index of
+  `k` or more fails rule 13, not rule 14b.
 
 Each error is a Solidity custom error with no arguments.
 
@@ -447,17 +448,97 @@ Each error is a Solidity custom error with no arguments.
 | 11 | Each length | A compact-u16 breaks the rule of section 1 | `BadCompactU16` |
 | 12 | Each instruction | `program_id_index` is 0, or is `k` or more | `BadProgramIndex` |
 | 13 | Each instruction | An account index is `k` or more | `BadAccountIndex` |
-| 14 | Each instruction | Its program is neither the Memo program nor the ComputeBudget program. **Pending**, section 9. | `InstructionNotAllowed` |
+| 14a | Each instruction | Its program is neither the Memo program nor the ComputeBudget program | `InstructionNotAllowed` |
+| 14b | Each ComputeBudget instruction | It is not exactly one of the four forms below | `BadComputeBudget` |
+| 14c | Each ComputeBudget instruction | An earlier instruction of this transaction has the same kind | `DuplicateComputeBudget` |
 | 15 | Each instruction | It is a second Memo instruction | `MultipleMemos` |
 | 16 | After the instructions | There was no Memo instruction | `NoMemo` |
-| 17 | Version 0 only | The address table lookup count is not zero. **Pending**, section 9. | `LookupsNotAllowed` |
+| 17 | Version 0 only | The address table lookup count is not zero. **Pending**, section 11. | `LookupsNotAllowed` |
 | 18 | After the message | Bytes remain | `TrailingBytes` |
 | 19 | After parsing | `owner` is not among the first `num_required_signatures` keys | `OwnerNotSigner` |
 | 20 | Last | The owner's signature fails the rule of section 3 | `BadSignature` |
 
-The ComputeBudget program is `ComputeBudget111111111111111111111111111111`,
-`0x0306466fe5211732ffecadba72c39be7bc8ce5bbc5f7126b2c439b3a40000000`
-(`solana-sdk-ids-3.1.0/src/lib.rs`, lines 20 to 22).
+### Rule 14: what may stand beside the Memo instruction
+
+Decided by the owner on 2026-12-08. It is still subject to the wallet
+capture: see section 11.
+
+Beside the one Memo instruction, a transaction may carry ComputeBudget
+instructions and nothing else. The ComputeBudget program is
+
+```
+ComputeBudget111111111111111111111111111111
+0x0306466fe5211732ffecadba72c39be7bc8ce5bbc5f7126b2c439b3a40000000
+```
+
+(`solana-sdk-ids-3.1.0/src/lib.rs`, lines 20 to 22). A ComputeBudget
+instruction is an instruction whose program key equals those 32 bytes. As for
+the Memo program in section 5, the comparison is on the key bytes and is made
+for every instruction. It is not a comparison of indexes.
+
+A ComputeBudget instruction has one of four kinds. The first data byte names
+the kind. The rest of the data is one number, least significant byte first.
+
+| Kind | First data byte | Data length | The number |
+|---|---|---|---|
+| `RequestHeapFrame` | `0x01` | 5 | `u32` |
+| `SetComputeUnitLimit` | `0x02` | 5 | `u32` |
+| `SetComputeUnitPrice` | `0x03` | 9 | `u64` |
+| `SetLoadedAccountsDataSizeLimit` | `0x04` | 5 | `u32` |
+
+(`solana-compute-budget-interface-3.1.0/src/lib.rs`: the enum at lines 24 to
+38, the four builders at lines 55 to 79, which write the bytes 1, 2, 3 and 4
+and no accounts, and the test at lines 87 to 91.)
+
+The three parts of rule 14 are checked in this order, once the instruction has
+been read to its end:
+
+- **14a.** The program key is neither the Memo program nor the ComputeBudget
+  program: `InstructionNotAllowed`.
+- **14b.** The instruction is for the ComputeBudget program and any of these
+  holds: `BadComputeBudget`.
+  - Its number of account indexes is not zero.
+  - Its data is empty.
+  - Its first data byte is not `0x01`, `0x02`, `0x03` or `0x04`. This
+    includes `0x00`, a value Solana reserves and rejects.
+  - Its data length is not the length of its kind in the table. One byte
+    more is rejected like one byte less.
+- **14c.** The instruction passed 14b and an earlier instruction of the same
+  transaction has the same first data byte: `DuplicateComputeBudget`.
+
+All four cases of 14b give the same error, so their order among themselves
+does not matter. 14b comes before 14c: a second `SetComputeUnitLimit` with six
+bytes of data is `BadComputeBudget`.
+
+So a transaction carries at most four ComputeBudget instructions, one of each
+kind, in any order and at any position relative to the Memo instruction. With
+the ComputeBudget program key they add at most 32 + 8 + 8 + 12 + 8 = 68 bytes.
+
+The checker does not read the four numbers. Any value passes. Kinds are
+counted over the whole transaction by key bytes: if the ComputeBudget key
+sits at two positions in the key list, an instruction through either position
+counts.
+
+What Solana does with the same instructions, read in the Agave fork,
+`compute-budget-instruction/src/compute_budget_instruction_details.rs`, lines
+155 to 189, and run on the vectors of this section:
+
+- A second instruction of one kind fails the transaction with
+  `DuplicateInstruction` (lines 162 to 164, 168 to 170, 174 to 176 and 180 to
+  182). Rule 14c is the same rule.
+- An unknown first byte, the byte `0x00`, empty data or data that is too
+  short fails it with `InvalidInstructionData` (lines 160 and 185).
+- Data that is too long is accepted. The decoder reads the kind and the
+  number and ignores the rest (`solana-borsh-3.0.2/src/macros.rs`, lines 77 to
+  81). Here rule 14b is stricter than Solana.
+- Listed accounts are ignored. Here rule 14b is stricter than Solana.
+- Some numbers fail later: a heap size that is not a multiple of 1024 or is
+  out of range, and a loaded-accounts limit of zero (lines 105 to 119 and 136
+  to 145). The checker does not look.
+
+These failures come from the code that reads a transaction's compute budget,
+not from the packet parser. So by the test definition of section 7, Solana
+"accepts" the bytes of every vector of rules 14b and 14c.
 
 Notes on single rules:
 
@@ -474,7 +555,9 @@ Notes on single rules:
   looked-up addresses, and it must stay at most 256 in total.
 - Rule 20 covers every way the signature can fail: `owner` is not a point,
   `owner` or `R` is of small order, `R` is not a point or not in standard
-  form, `S` is `L` or more, or the equation does not hold.
+  form, `S` is `L` or more, or the equation does not hold. It also covers the
+  two refusals of section 9: an `owner` whose `y` is written as `p` or more,
+  and the fourteen keys listed there.
 
 ### The Solana rule behind each check
 
@@ -495,13 +578,15 @@ Notes on single rules:
 | 11 | Same | `bytes.rs`, lines 110 to 132 |
 | 12 | Same | `sanitize.rs`, lines 150 to 157 |
 | 13 | Same while there are no lookups | `sanitize.rs`, lines 160 to 164 |
-| 14 | Ours | |
+| 14a | Ours | |
+| 14b | Ours for the parser. Solana's compute budget code rejects some of these forms and accepts others: see "Rule 14" above. | `compute-budget-instruction/src/compute_budget_instruction_details.rs` in the Agave fork, lines 155 to 189 |
+| 14c | Ours for the parser. Solana's compute budget code has the same rule. | The same file, lines 162 to 182 |
 | 15 | Ours | |
 | 16 | Ours | |
 | 17 | Ours. Solana allows up to 31 lookups, each with at least one index. | `address_table_lookup_frame.rs`, lines 48 to 50 and 76 to 79; `sanitize.rs`, lines 171 to 182 |
 | 18 | Same | `transaction_frame.rs`, lines 26 to 33 |
 | 19 | Ours. Solana has no notion of an owner. | |
-| 20 | Same rule, applied to one signature. Solana checks them all. | Section 3 |
+| 20 | Same rule, applied to one signature. Solana checks them all. Ours for the two refusals of section 9. | Section 3 |
 
 Where a path gives no crate, it is inside `agave-transaction-view-10.1.0/src/`.
 The SDK's message types carry the same header and index rules:
@@ -518,18 +603,21 @@ the same pull request. Real wallet transactions go in `vectors/wallet/`.
 "A" is the legacy transaction of section 2 and "A0" its version 0 form. A
 vector marked `[run]` has been built once and run through Solana's parser and
 signature check, during the writing or the review of this note. Section 7
-gives the result. Those bytes are not committed. The committed bytes arrive
-with `vectors/signed-tx.json` and are run again then.
+gives the result. The vectors of rule 14 were also run through the Agave
+fork's compute budget code. Those bytes are not committed. The committed
+bytes arrive with `vectors/signed-tx.json` and are run again then.
 
 | Rule | Vector | How it is made |
 |---|---|---|
 | accept | `a-legacy` `[run]`, `a-v0` `[run]` | Section 2 |
-| accept | `a-budget-two` `[run]`, `a-separate-payer` `[run]` | A with `SetComputeUnitLimit` and `SetComputeUnitPrice`; A with another fee payer, so the owner is key 1 and signature 1 |
+| accept | `a-budget-two` `[run]`, `a-budget-four` `[run]`, `a-separate-payer` `[run]` | A with `SetComputeUnitLimit` and `SetComputeUnitPrice`; A with one instruction of each of the four ComputeBudget kinds, 632 bytes; A with another fee payer, so the owner is key 1 and signature 1 |
+| accept | `e-largest-shape` `[run]` | The largest memo, example E of [approval.md](approval.md), as a version 0 transaction with a separate fee payer and one instruction of each of the four ComputeBudget kinds. 902 bytes, a message of 773 bytes. `memoHash` is the approval id of example E. |
 | accept | `memo-contains-instruction-bytes` `[run]` | The memo data itself contains the bytes of a whole Memo instruction. `memoHash` is the hash of all the data. |
-| accept | `budget-data-contains-memo` `[run]` | A with a ComputeBudget instruction in front, whose data is the bytes of a whole Memo instruction for a different memo. `memoHash` is the hash of the real memo. |
-| accept | `size-964` `[run]` | A valid signed transaction of exactly 964 bytes |
+| accept | `size-964` `[run]` | A whose Memo instruction lists the owner's index 400 times in place of once. Exactly 964 bytes, a message of 899 bytes. |
+| accept | `unused-keys-12` `[run]` | A with twelve more account keys that no instruction uses. 948 bytes, a message of 883 bytes. |
+| accept | `memo-793-bytes` `[run]` | The shape of A with a memo of 793 bytes that is not an approval. Exactly 964 bytes. `memoHash` is the hash of those 793 bytes. |
 | accept | `other-signature-bad` `[run]` | `a-separate-payer` with one bit changed in the fee payer's signature. The owner's signature is intact, so the checker accepts. See section 8. |
-| 1 | `too-large-965` `[run]` | A valid signed transaction of 965 bytes |
+| 1 | `too-large-965` `[run]` | `size-964` with the index listed 401 times. A valid signed transaction of 965 bytes. |
 | 2 | `truncated-last-byte` `[run]`, `empty` `[run]` | A without its last byte; zero bytes |
 | 3 | `first-byte-0x81` `[run]` | A with `81 00` in place of the first byte |
 | 4 | `signature-count-zero` `[run]` | The message of A after a single `00` |
@@ -542,9 +630,18 @@ with `vectors/signed-tx.json` and are run again then.
 | 11 | `instruction-count-alias` `[run]`, `data-length-three-bytes` `[run]`, `data-length-alias` `[run]` | A with `81 00` in place of byte 165; A with `89 83 00` in place of bytes 169 to 170; a ComputeBudget instruction whose 5-byte data has its length written `85 00` |
 | 12 | `program-index-0` `[run]`, `program-index-2` `[run]` | A with byte 166 changed |
 | 13 | `account-index-2` `[run]` | A with byte 168 set to `02` |
-| 14 | `system-transfer-added` `[run]`, `memo-v1-program` `[run]` | A valid signed transaction with a System transfer as well; one whose only instruction is for the old Memo program |
+| 14a | `system-transfer-added` `[run]`, `memo-v1-program` `[run]` | A valid signed transaction with a System transfer as well; one whose only instruction is for the old Memo program |
+| 14b | `budget-with-account` `[run]`, `budget-empty-data` `[run]` | A with a `SetComputeUnitLimit` instruction in front that lists account index 0; A with a ComputeBudget instruction in front that has no data |
+| 14b | `budget-kind-0` `[run]`, `budget-kind-5` `[run]` | A with a ComputeBudget instruction in front whose five data bytes start with `00`; the same starting with `05` |
+| 14b | `budget-heap-short` `[run]`, `budget-limit-short` `[run]`, `budget-price-short` `[run]`, `budget-loaded-short` `[run]` | A with one ComputeBudget instruction in front, of each kind in turn, without its last data byte: 4, 4, 8 and 4 bytes |
+| 14b | `budget-heap-long` `[run]`, `budget-limit-long` `[run]`, `budget-price-long` `[run]`, `budget-loaded-long` `[run]` | The same with a `00` byte added to the data: 6, 6, 10 and 6 bytes |
+| 14b | `budget-price-5-bytes` `[run]` | A with a ComputeBudget instruction in front whose data is `03 01 00 00 00`: the kind of a price with the length of a limit |
+| 14b | `budget-data-contains-memo` `[run]` | A with a ComputeBudget instruction in front, whose data is the bytes of a whole Memo instruction for a different memo. Those bytes start with `02` and are longer than 5. Before rule 14b the checker accepted this transaction. |
+| 14c | `budget-heap-twice` `[run]`, `budget-limit-twice` `[run]`, `budget-price-twice` `[run]`, `budget-loaded-twice` `[run]` | A with two ComputeBudget instructions of one kind in front, of each kind in turn. The two carry different numbers. |
+| 14c | `budget-price-twice-two-key-indexes` `[run]` | The ComputeBudget program key is both key 1 and key 2, with one `SetComputeUnitPrice` instruction for each |
 | 15 | `two-memos` `[run]`, `two-memos-two-key-indexes` `[run]` | A valid signed transaction with two Memo instructions; one where the Memo program key is both key 1 and key 2, with one Memo instruction for each |
 | 16 | `no-memo` `[run]`, `no-instructions` `[run]` | A valid signed transaction with only a ComputeBudget instruction; one with an instruction count of zero |
+| 20 | `refused-key-1` to `-14` `[run]` | Each key of the list in section 9 as `owner` and as key 0, in the shape of A, with a valid signature. Solana accepts all fourteen. The secret scalar of each key is public, so anyone can make these. |
 | 17 | `v0-one-lookup` `[run]` | A valid signed version 0 transaction with one address table lookup. No instruction uses the looked-up account. If the Memo instruction listed it, its index would be `k` and rule 13 would fire first. |
 | 18 | `trailing-byte` `[run]`, `trailing-byte-v0` `[run]` | A and A0 with `00` added |
 | 19 | `owner-absent`, `owner-not-a-signer` `[run]` | `check` called with another key; a transaction where the owner is a read-only, non-signer key |
@@ -557,11 +654,14 @@ Vectors that break two rules at once. They pin the order of checks. Each has
 one expected error, and a checker that tests in another order returns a
 different one.
 
+| 13 `BadAccountIndex` | `order-budget-bad-index` `[run]` | A with a `SetComputeUnitLimit` instruction in front that has the one account index `09` | 14b |
+| 14b `BadComputeBudget` | `order-budget-long-and-duplicate` `[run]` | A with two `SetComputeUnitLimit` instructions in front. The second has a `00` byte added to its data. | 14c |
+| 2 `TxTruncated` | `order-budget-cut` `[run]` | A with a `SetComputeUnitLimit` instruction after the Memo instruction, with a `00` byte added to its data, without the last byte of the transaction | 14b |
 | Expected | Vector | How it is made | The other rule it breaks |
 |---|---|---|---|
 | 6 `SignatureCountMismatch` | `order-count-before-readonly` `[run]` | A with byte 65 set to `02` and byte 66 set to `05` | 7 |
 | 2 `TxTruncated` | `order-account-list-cut` `[run]` | One instruction that says five account indexes follow. Only two bytes follow, `09 00`, and the input ends. | 13 |
-| 13 `BadAccountIndex` | `order-system-bad-index` `[run]` | A signed transaction whose first instruction is for the System program and has the one account index `09` | 14 |
+| 13 `BadAccountIndex` | `order-system-bad-index` `[run]` | A signed transaction whose first instruction is for the System program and has the one account index `09` | 14a |
 | 13 `BadAccountIndex` | `order-second-memo-bad-index` `[run]` | A signed transaction with two Memo instructions. The second has the one account index `09`. | 15 |
 | 2 `TxTruncated` | `order-second-memo-cut` `[run]` | A signed transaction with two Memo instructions, without its last byte | 15 |
 
@@ -577,7 +677,14 @@ For tests, "Solana accepts" means both of these hold for the same bytes:
 
 **Required: whenever the checker accepts, Solana accepts.** The reverse does
 not hold, and the complete list of reasons is the rules marked "Ours" in
-section 6: 1, 3 (for `0x81`), 14, 15, 16, 17 and 19.
+section 6: 1, 3 (for `0x81`), 14a, 14b, 14c, 15, 16, 17 and 19, and the two
+refusals under rule 20 that section 9 lists.
+
+The definition leaves out one later step on purpose. When the validator
+builds its own form of a transaction for execution, it also reads the
+ComputeBudget instructions (`runtime-transaction/src/transaction_meta.rs`,
+lines 162 to 168, in the Agave fork), and that step fails a repeated kind and
+some malformed data. The checker never relies on that step.
 
 Two cautions for the reference in `crates/sig-oracle/`:
 
@@ -591,23 +698,33 @@ Two cautions for the reference in `crates/sig-oracle/`:
 What the runs showed, for the vectors marked `[run]`:
 
 - **Solana accepts** (parses, and the owner's signature verifies): `a-legacy`,
-  `a-v0`, `a-budget-two`, `a-separate-payer`,
-  `memo-contains-instruction-bytes`, `budget-data-contains-memo` and
-  `size-964`. So do the vectors of the rules marked "Ours": `too-large-965`,
-  `system-transfer-added`, `memo-v1-program`, `two-memos`,
-  `two-memos-two-key-indexes`, `no-memo`, `no-instructions` and
-  `v0-one-lookup`.
+  `a-v0`, `a-budget-two`, `a-budget-four`, `a-separate-payer`,
+  `e-largest-shape`, `memo-contains-instruction-bytes`, `size-964`,
+  `unused-keys-12` and `memo-793-bytes`. So do the vectors of the rules marked
+  "Ours": `too-large-965`, `system-transfer-added`, `memo-v1-program`, every
+  vector of rules 14b and 14c, `order-budget-long-and-duplicate`, `two-memos`,
+  `two-memos-two-key-indexes`, `no-memo`, `no-instructions`, `v0-one-lookup`
+  and `refused-key-1` to `-14`.
+- **What the fork's compute budget code says** for the vectors of rules 14b
+  and 14c, all of which parse. It fails the five `-twice` vectors and
+  `order-budget-long-and-duplicate` with `DuplicateInstruction`. It fails
+  `budget-empty-data`, `budget-kind-0`, `budget-kind-5`, the four `-short`
+  vectors and `budget-price-5-bytes` with `InvalidInstructionData`. It passes
+  `budget-with-account`, the four `-long` vectors and
+  `budget-data-contains-memo`. It passes every vector the checker accepts.
 - **`other-signature-bad`** parses and the owner's signature verifies. The
   fee payer's does not, so a validator drops the transaction.
 - **`owner-not-a-signer`** parses and every signature in it verifies. The
   owner's key is not among the signer keys.
 - **Parses, and the owner's signature fails:** every rule 20 vector marked
-  `[run]`.
+  `[run]`, except `refused-key-1` to `-14`, which Solana accepts.
 - **Rejected by the validator's parser:** every other `[run]` vector,
-  including the five order vectors.
+  including seven of the eight order vectors.
 
 A reference checker written from this note alone gave the expected result
-for every `[run]` vector, and never accepted bytes that Solana rejects.
+for every `[run]` vector, and never accepted bytes that Solana rejects. It
+was run again on 2026-12-08 with rule 14 as it now stands and with the two
+refusals of section 9.
 
 ## 8. What the checker returns, and what it does not check
 
@@ -636,20 +753,27 @@ It deliberately does not check:
 - **Repeated account keys.** Solana rejects them later, when it locks
   accounts (`agave-transaction-view-10.1.0/src/sanitize.rs`, lines 130 to
   132).
-- **What the memo says.** It may be any bytes. It need not be text or an
-  approval. The account decides by comparing hashes.
-- **Which accounts the Memo instruction lists**, and whether the owner is one
-  of them. The owner's signature covers the whole message, memo included.
-- **The data of a ComputeBudget instruction**, or how many there are. Two
-  things follow. A compute unit price sets the Solana fee the fee payer pays,
-  and the checker puts no limit on it. And such instructions can fill a
-  transaction up to the 964-byte limit, which raises the cost of rule 20.
+- **What the memo says, or how long it is.** It may be any bytes, of any
+  length that fits in 964 bytes. It need not be text or an approval. The
+  account decides by comparing hashes.
+- **Which accounts the Memo instruction lists**, how many, and whether the
+  owner is one of them. An index may be listed many times. The owner's
+  signature covers the whole message, memo included.
+- **Account keys that no instruction uses.** Any number that fits may be
+  present.
+- **The numbers in a ComputeBudget instruction.** Rule 14 fixes the form of
+  these instructions and allows one of each kind. It does not read the
+  values. A compute unit price sets the Solana fee the fee payer pays, and
+  the checker puts no limit on it.
+- A long memo, a long account list or unused keys can fill a transaction up
+  to the 964-byte limit. That raises the cost of rule 20. Section 10 has the
+  numbers.
 - **Who pays the Solana fee**, and whether the owner's key is marked
   read-only.
 - **Which Solana network.** The bytes do not name one. The approval's `source`
   field and the publication verifier do that.
 
-Two consequences:
+Three consequences:
 
 - `txHash` does not identify an approval. The owner can sign the same memo in
   two transactions. And anyone can change another signer's signature bytes,
