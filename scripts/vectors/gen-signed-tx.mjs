@@ -789,6 +789,23 @@ extra("extra-empty-memo", "accept", SOLANA.accepts, signed(message({header: [1, 
     assert(tx.length === 964, "extra-most-account-indexes is 964 bytes");
     extra("extra-most-account-indexes", "accept", SOLANA.accepts, tx, "The shape of A with an empty memo and the owner's index listed 794 times, the most that fits. Exactly 964 bytes. The transaction with the most bytes for the parser to look at one by one.");
 }
+{
+    // Four ComputeBudget instructions, and a Memo instruction that lists as
+    // many indexes as then fit: the most work for the parser in 964 bytes.
+    // The same transaction with one index is this much shorter than with
+    // `count` of them: count - 1 indexes, and one more byte for the count.
+    const withOne = withBudget([budget("heap"), budget("limit"), budget("price"), budget("loaded")], new Uint8Array(0)).length;
+    const count = 964 - withOne;
+    const tx = signed(
+        message({
+            header: [1, 0, 2], keys: [OWNER_KEY, BUDGET_PROGRAM, MEMO_PROGRAM],
+            instructions: [budget("heap"), budget("limit"), budget("price"), budget("loaded"), instruction(2, new Uint8Array(count), [])],
+        }),
+        [OWNER_SEED],
+    );
+    assert(tx.length === 964, `extra-most-parser-work is 964 bytes, got ${tx.length}`);
+    extra("extra-most-parser-work", "accept", SOLANA.accepts, tx, `One instruction of each of the four ComputeBudget kinds, and a Memo instruction with an empty memo that lists the owner's index ${count} times, the most that then fits. Exactly 964 bytes. The accepted transaction with the most work for the parser.`);
+}
 extra("extra-memo-no-accounts", "accept", SOLANA.accepts, signed(message({header: [1, 0, 1], keys: [OWNER_KEY, MEMO_PROGRAM], instructions: [instruction(1, [], MEMO_A)]}), [OWNER_SEED]), "A whose Memo instruction lists no account.", {memoId: MEMO_A_ID});
 extra("extra-budget-after-memo", "accept", SOLANA.accepts, signed(message({header: [1, 0, 2], keys: [OWNER_KEY, MEMO_PROGRAM, BUDGET_PROGRAM], instructions: [instruction(1, [0], MEMO_A), instruction(2, [], BUDGET.price)]}), [OWNER_SEED]), "A with a SetComputeUnitPrice instruction after the Memo instruction, and the ComputeBudget key after the Memo key.", {memoId: MEMO_A_ID});
 extra(

@@ -134,9 +134,10 @@ contract SolanaSigCheckerGasTest is SignedTxVectors {
     }
 
     /// Vectors of vectors/signed-tx.json: the worked example, the largest
-    /// shape a page builds, and the four ways to fill a transaction to the
-    /// 964-byte limit.
-    function _vectorNames() private pure returns (string[8] memory) {
+    /// shape a page builds, and five ways to fill a transaction to the
+    /// 964-byte limit. The last is the one with the most work for the
+    /// parser.
+    function _vectorNames() private pure returns (string[9] memory) {
         return [
             "a-legacy",
             "a-v0",
@@ -145,7 +146,8 @@ contract SolanaSigCheckerGasTest is SignedTxVectors {
             "unused-keys-12",
             "size-964",
             "memo-793-bytes",
-            "extra-most-account-indexes"
+            "extra-most-account-indexes",
+            "extra-most-parser-work"
         ];
     }
 
@@ -173,7 +175,7 @@ contract SolanaSigCheckerGasTest is SignedTxVectors {
 
         // Vectors of the signature checker.
         string memory json = _readVectors();
-        string[8] memory names = _vectorNames();
+        string[9] memory names = _vectorNames();
         for (uint256 i = 0; i < names.length; i++) {
             Case memory c = _named(json, names[i]);
             assertTrue(c.accept, names[i]);

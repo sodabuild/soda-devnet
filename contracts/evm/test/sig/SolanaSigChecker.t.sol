@@ -41,8 +41,8 @@ contract SolanaSigCheckerTest is SignedTxVectors {
             }
             assertTrue(known, string.concat(c.name, ": unknown error ", c.expected));
         }
-        assertEq(count, 132, "the number of vectors");
-        assertEq(accepted, 17, "the number of accepted vectors");
+        assertEq(count, 133, "the number of vectors");
+        assertEq(accepted, 18, "the number of accepted vectors");
         for (uint256 j = 0; j < names.length; j++) {
             assertGt(seen[j], 0, names[j]);
         }
