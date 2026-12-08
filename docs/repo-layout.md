@@ -13,21 +13,29 @@ contracts/evm/        the contracts on the destination chain
   foundry.toml          Foundry project; its compiler settings decide
                         account addresses                                 exists
   lib/forge-std/        Foundry's test library, a git submodule           exists
+  lib/crypto-lib/       SmoothCryptoLib 0.2.1, a git submodule: the
+                        SHA-512 of the signature checker                  exists
+  lib/crypto-lib-pre-opt/  SmoothCryptoLib at an older commit, a git
+                        submodule: its curve arithmetic                   exists
   src/account/          SodaAccount, SodaAccountFactory, ApprovalLib      planned
-  src/sig/              SolanaSigChecker, SolanaMessage                   planned
+  src/sig/              Ed25519, the signature check                      exists
+                        SolanaSigChecker, SolanaMessage                   planned
   src/lightclient/      AlpenglowLightClientV2                            planned
   src/verifier/         PublicationVerifier, FinalityOnlyVerifier         planned
   src/lib/              ShredMerkle, BLS helpers                          planned
   src/interfaces/                                                         planned
   test/*.t.sol          Foundry tests                                     exists
+  test/sig/             Foundry tests of src/sig/                         exists
   test/prototype/       Foundry tests that pin the prototype              exists
+  snapshots/            measured gas, written by the tests, committed     exists
   script/ abi/          deploy scripts, tracked build output              planned
   spikes/               throwaway experiments, for example ed25519 gas    planned
   AlpenglowSim.sol      the prototype contracts                           exists
   test/*.mjs            the prototype's tests against a local node        exists
 crates/
   shred-inclusion/      the prover: builds inclusion proofs from a ledger exists
-  sig-oracle/           Rust reference for signature comparison tests     planned
+  sig-oracle/           Rust reference for the signature checker's tests:
+                        runs Solana's own code over the vectors           exists
 packages/
   sdk/                  approval builder, address prediction, encoders    planned
   cert-stream/          certificate stream client, validator-list reader  planned
@@ -39,14 +47,17 @@ infra/
   node-devnet/          our Solana devnet node and its plugin             planned
   compose/              Docker files for the services                     planned
 scripts/              alpenglow-local-node.sh, the local node             exists
+  vectors/              the scripts that write vectors/, with their own
+                        package.json                                      exists
 docs/                 this page, the trust model, runbooks
+  results/              measurements, one dated file each                 exists
 ```
 
 ## Which part lives where
 
 | Part | Folder |
 |---|---|
-| Signature checker | `contracts/evm/src/sig/`, `crates/sig-oracle/` |
+| Signature checker | `contracts/evm/src/sig/`, `crates/sig-oracle/`, `scripts/vectors/` |
 | SODA account and factory | `contracts/evm/src/account/` |
 | Light client, version 2 | `contracts/evm/src/lightclient/` |
 | Publication verifier | `contracts/evm/src/verifier/`, `contracts/evm/src/lib/` |
@@ -71,15 +82,27 @@ docs/                 this page, the trust model, runbooks
 - **Tests that pin the prototype live in `contracts/evm/test/prototype/`.**
   The pull request that deletes a prototype contract deletes its tests there.
 - **Solidity libraries are git submodules under `contracts/evm/lib/`,** each
-  pinned to a release tag and recorded in `contracts/evm/foundry.lock`. Clone
-  with `--recurse-submodules`, or run `git submodule update --init --recursive`.
+  pinned to a release tag and recorded in `contracts/evm/foundry.lock`. A
+  library without tags is pinned to one commit. Clone with
+  `--recurse-submodules`, or run `git submodule update --init --recursive`.
+- **`contracts/evm/src/sig/` is compiled with other settings than the rest:**
+  without the IR pipeline. Nothing outside it may import from it, and the
+  build fails if a contract folder does. See "The signature checker's
+  settings" in [contracts/evm/README.md](../contracts/evm/README.md).
 - **`spec/` and `vectors/` are top level** because every part depends on them
   and several of them decide account addresses.
-- **Build output is not committed,** with one exception: `contracts/evm/abi/`
-  holds the ABI files other parts import, written by the build. Foundry writes
+- **Generated vectors are written by a script in `scripts/vectors/`,** and
+  that script has a `--check` mode that CI runs. A file in `vectors/` is
+  either written by such a script or recorded, and
+  [vectors/README.md](../vectors/README.md) says which.
+- **Build output is not committed,** with two exceptions: `contracts/evm/abi/`
+  holds the ABI files other parts import, written by the build, and
+  `contracts/evm/snapshots/` holds the gas the tests measured, so that a
+  change shows up as a diff. Foundry writes
   to `contracts/evm/forge-out/` and `forge-cache/`; the prototype's
   `compile.mjs` writes to `contracts/evm/out/`. All three are git-ignored.
-- **Package manager.** The prototype uses npm with one lock file per folder.
+- **Package manager.** The prototype uses npm with one lock file per folder,
+  and so does `scripts/vectors/`.
   The repository becomes one pnpm workspace in the pull request that adds the
   first shared package, because the relayer, the page and the SDK will import
   each other.
