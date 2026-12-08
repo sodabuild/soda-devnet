@@ -308,6 +308,19 @@ const SOLANA = {
     notSigner: "owner-not-a-signer", // the parser accepts; the owner is not one of the signer keys
 };
 
+/**
+ * The error of each rule of section 6 of the note. Every vector that is
+ * rejected is for one of these rules and expects its error, and every rule
+ * has at least one vector: both are checked below.
+ */
+const RULE_ERRORS = {
+    1: "TxTooLarge", 2: "TxTruncated", 3: "UnsupportedVersion", 4: "NoSignatures", 5: "UnsupportedVersion",
+    6: "SignatureCountMismatch", 7: "BadHeader", 8: "BadKeyCount", 9: "BadHeader", 10: "BadHeader",
+    11: "BadCompactU16", 12: "BadProgramIndex", 13: "BadAccountIndex", "14a": "InstructionNotAllowed",
+    "14b": "BadComputeBudget", "14c": "DuplicateComputeBudget", 15: "MultipleMemos", 16: "NoMemo",
+    17: "LookupsNotAllowed", 18: "TrailingBytes", 19: "OwnerNotSigner", 20: "BadSignature",
+};
+
 const cases = [];
 const names = new Set();
 
@@ -316,10 +329,11 @@ const names = new Set();
  * of the note. `expected` is "accept" or an error name. `stricter` names the
  * rule that explains a vector the checker rejects and Solana accepts.
  */
-function add(name, {rule, expected, solana, how, tx, owner = OWNER_KEY, stricter = null, inNote = true, memoId = null}) {
+function add(name, {rule, expected, solana, how, tx, owner = OWNER_KEY, stricter = null, memoId = null}) {
     assert(!names.has(name), `${name}: a name is used once`);
     names.add(name);
     assert(expected === "accept" || ERRORS.includes(expected), `${name}: a known expected result`);
+    assert(expected === (rule === "accept" ? "accept" : RULE_ERRORS[rule]), `${name}: ${expected} is not the result of rule ${rule}`);
     assert(Object.values(SOLANA).includes(solana), `${name}: a known Solana answer`);
 
     let got;
@@ -341,7 +355,6 @@ function add(name, {rule, expected, solana, how, tx, owner = OWNER_KEY, stricter
     const entry = {
         name,
         rule: String(rule),
-        inNote,
         description: how,
         owner: hex0x(owner),
         signedTx: hex0x(tx),
@@ -723,7 +736,7 @@ SMALL_ORDER.forEach((key, i) => {
             bad20(
                 `extra-small-order-r-holds-${i + 1}`, tx,
                 `R is the small-order encoding ${hex(r)}, of order ${smallOrder(rPoint)}. The key is the owner's key plus a point of order 8, as owner and as key 0, and the recent blockhash is chosen so that [S]B - [h]A is exactly R. Only condition 4 of section 3 rejects it.`,
-                {owner: key, inNote: false},
+                {owner: key},
             );
             break;
         }
@@ -748,7 +761,6 @@ SMALL_ORDER.forEach((key, i) => {
     bad20(
         "extra-computed-point-is-minus-r", cat([1], rBytes, bigToLe32(s), messageA),
         "The message of A. R is [r]B and S is h * a - r, so [S]B - [h]A is -R: the encoding of R with the sign bit of x turned. Condition 6 of section 3 rejects it.",
-        {inNote: false},
     );
 }
 
@@ -844,12 +856,14 @@ add("order-no-memo-before-lookups", {
 order("order-no-memo-before-trailing", 16, "NoMemo", 18, cat(noMemo, [0]), "no-memo with 00 added.");
 order("order-trailing-before-owner", 18, "TrailingBytes", 19, cat(A, [0]), "A with 00 added, checked with a key that is not in the transaction.", {owner: OTHER_KEY});
 
-// ---- more vectors, not named in the note
+// ---- the vectors the note lists as added with the code
 //
-// They pin statements of sections 4, 5 and 8 that the note's table has no
-// vector for, and the largest accepted transaction the gas test measures.
+// Section 6 of the note names them in a table of their own, with the eight
+// `extra-` signature vectors above. They pin statements of sections 4, 5 and
+// 8 that the note's first tables have no vector for, and the largest accepted
+// transactions the gas test measures.
 
-const extra = (name, expected, solana, tx, how, more = {}) => add(name, {rule: expected === "accept" ? "accept" : more.rule, expected, solana, tx, how, inNote: false, ...more});
+const extra = (name, expected, solana, tx, how, more = {}) => add(name, {rule: expected === "accept" ? "accept" : more.rule, expected, solana, tx, how, ...more});
 extra("extra-empty-memo", "accept", SOLANA.accepts, signed(message({header: [1, 0, 1], keys: [OWNER_KEY, MEMO_PROGRAM], instructions: [instruction(1, [0], [])]}), [OWNER_SEED]), "The shape of A with a memo of zero bytes. memoHash is the hash of the empty string.");
 {
     const tx = listed(794, new Uint8Array(0));
@@ -959,11 +973,15 @@ extra("extra-lookup-count-0x80", "LookupsNotAllowed", SOLANA.parser, replaced(A0
 
 // ------------------------------------------------------------------- main
 
-const inNote = cases.filter((c) => c.inNote).length;
+// Every rule of the note has a vector that is rejected by it.
+for (const rule of Object.keys(RULE_ERRORS)) {
+    assert(cases.some((c) => c.rule === rule), `rule ${rule} has a vector`);
+}
+
 const file = {
     description:
-        "Signed Solana transactions for the signature checker, one for each vector spec/signature-checker.md names in " +
-        "section 6, and a few more marked `inNote: false`. `owner` and `signedTx` are the two arguments of " +
+        "Signed Solana transactions for the signature checker: one for each vector spec/signature-checker.md names in " +
+        "section 6, and no other. `owner` and `signedTx` are the two arguments of " +
         "check(owner, signedTx). `expected` is \"accept\", with `memoHash` and `txHash` as the two results, or the " +
         "name of the one error the call must revert with. `rule` is the rule of the note the vector is for.",
     warning:
@@ -986,11 +1004,10 @@ const file = {
     recentBlockhash: hex0x(BLOCKHASH),
     errors: ERRORS,
     count: cases.length,
-    inNoteCount: inNote,
     cases,
 };
 
-const sameFile = writeOrCheck(vectorPath("signed-tx.json"), file, check, `${cases.length} cases, ${inNote} named in the note`);
+const sameFile = writeOrCheck(vectorPath("signed-tx.json"), file, check, `${cases.length} cases`);
 const accepted = cases.filter((c) => c.expected === "accept").length;
 const stricter = cases.filter((c) => c.stricterThanSolana).length;
 console.log(`  ${accepted} accepted, ${cases.length - accepted} rejected; the checker is stricter than Solana in ${stricter}`);
