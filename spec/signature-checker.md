@@ -308,6 +308,34 @@ eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff *
 4. The public key point is computed on the chain from the 32 `owner` bytes.
    The caller never supplies coordinates.
 
+### Test vectors for the strict conditions
+
+A vector for condition 2 or 4 must carry a signature for which the plain
+equation `[S]B = R + [h]A` holds. Otherwise condition 6 rejects it on any
+implementation, and the vector does not show that the small-order test is
+there. Such signatures can be made without the secret key:
+
+- **Small-order `A`** (`small-order-key-1` to `-14`). Put the string at key 0.
+  Set `R` to the base point,
+  `5866666666666666666666666666666666666666666666666666666666666666`, and
+  `S` to 1. Change the recent blockhash until `h` is a multiple of the order
+  of `A`, which is 1, 2, 4 or 8. Then `[h]A` is the identity and
+  `[1]B = B + [h]A`. Only condition 2 rejects this signature.
+- **Small-order `R`** (`small-order-r-identity`). Use a real key with secret
+  scalar `a`. Set `R` to the identity, `01` then 31 zero bytes, compute `h`
+  over those bytes, and set `S = h * a mod L`. Then `[S]B = [h]A`. Only
+  condition 4 rejects this signature.
+- **`R` not in standard form** (`non-canonical-r`). The same, with `R` written
+  `ee ff ... ff 7f`, which is the identity with `y = p + 1`. Conditions 4 and
+  6 both reject it. No vector can separate them: a string that decodes to a
+  point but is not in standard form has `y` from 0 to 18, and nobody knows a
+  discrete logarithm for the ones that are not of small order.
+
+All sixteen were built and run in review. `Signature::verify` rejects every
+one. `Signature::verify_non_strict` accepts every one. So for each of the
+fourteen keys, a checker without condition 2 accepts a signature that anyone
+can make.
+
 One place where the checker may be stricter than Solana: an `owner` whose `y`
 is written as `p` or more. Solana does not reject such a key for its form.
 Those encodings stand for `y` from 0 to 18 only. No private key is known for
@@ -354,6 +382,13 @@ The program key is `keys[program_id_index]`. The checker walks the
 instructions by their length fields and looks at each one's
 `program_id_index`. It never searches the bytes for a pattern. Bytes that look
 like a Memo instruction inside some instruction's data are data.
+
+The comparison is on the 32 key bytes, and it is made for every instruction.
+It is not a comparison of indexes. The checker does not reject repeated
+account keys (section 8), so the Memo program key can sit at two positions in
+the key list. An instruction that names either position is a Memo
+instruction, and one of each breaks rule 15. A checker that finds "the" index
+of the Memo key once and then compares indexes would miss the second memo.
 
 There must be exactly one Memo instruction. The memo is all of its data, from
 the first byte to the last. The checker does not look at the instruction's
@@ -486,29 +521,34 @@ with `vectors/signed-tx.json` and are run again then.
 | Rule | Vector | How it is made |
 |---|---|---|
 | accept | `a-legacy` `[run]`, `a-v0` `[run]` | Section 2 |
-| accept | `a-budget-two` `[run]`, `a-separate-payer` | A with `SetComputeUnitLimit` and `SetComputeUnitPrice`; A with another fee payer, so the owner is key 1 and signature 1 |
-| accept | `memo-contains-instruction-bytes` | The memo data itself contains the bytes of a whole Memo instruction. `memoHash` is the hash of all the data. |
-| 1 | `too-large-965` | A valid signed transaction of 965 bytes |
-| 2 | `truncated-last-byte` `[run]`, `empty` | A without its last byte; zero bytes |
+| accept | `a-budget-two` `[run]`, `a-separate-payer` `[run]` | A with `SetComputeUnitLimit` and `SetComputeUnitPrice`; A with another fee payer, so the owner is key 1 and signature 1 |
+| accept | `memo-contains-instruction-bytes` `[run]` | The memo data itself contains the bytes of a whole Memo instruction. `memoHash` is the hash of all the data. |
+| accept | `budget-data-contains-memo` `[run]` | A with a ComputeBudget instruction in front, whose data is the bytes of a whole Memo instruction for a different memo. `memoHash` is the hash of the real memo. |
+| accept | `size-964` `[run]` | A valid signed transaction of exactly 964 bytes |
+| accept | `other-signature-bad` `[run]` | `a-separate-payer` with one bit changed in the fee payer's signature. The owner's signature is intact, so the checker accepts. See section 8. |
+| 1 | `too-large-965` `[run]` | A valid signed transaction of 965 bytes |
+| 2 | `truncated-last-byte` `[run]`, `empty` `[run]` | A without its last byte; zero bytes |
 | 3 | `first-byte-0x81` `[run]` | A with `81 00` in place of the first byte |
 | 4 | `signature-count-zero` `[run]` | The message of A after a single `00` |
 | 5 | `message-version-0x81` `[run]`, `message-version-0x82` `[run]` | A0 with byte 65 changed |
 | 6 | `required-signatures-2` `[run]` | A with byte 65 set to `02` |
 | 7 | `readonly-signed-1` `[run]` | A with byte 66 set to `01` |
-| 8 | `key-count-zero`, `key-count-two-bytes` `[run]` | A with byte 68 set to `00`; A with `82 00` in its place |
-| 9 | `keys-fewer-than-signers` | Two signatures, `num_required_signatures` 2, one key |
+| 8 | `key-count-zero` `[run]`, `key-count-two-bytes` `[run]` | A with byte 68 set to `00`; A with `82 00` in its place |
+| 9 | `keys-fewer-than-signers` `[run]` | Two signatures, `num_required_signatures` 2, one key |
 | 10 | `readonly-unsigned-2` `[run]` | A with byte 67 set to `02` |
-| 11 | `instruction-count-alias` `[run]`, `data-length-three-bytes` `[run]` | A with `81 00` in place of byte 165; A with `89 83 00` in place of bytes 169 to 170 |
+| 11 | `instruction-count-alias` `[run]`, `data-length-three-bytes` `[run]`, `data-length-alias` `[run]` | A with `81 00` in place of byte 165; A with `89 83 00` in place of bytes 169 to 170; a ComputeBudget instruction whose 5-byte data has its length written `85 00` |
 | 12 | `program-index-0` `[run]`, `program-index-2` `[run]` | A with byte 166 changed |
 | 13 | `account-index-2` `[run]` | A with byte 168 set to `02` |
-| 14 | `system-transfer-added`, `memo-v1-program` | A valid signed transaction with a System transfer as well; one whose only instruction is for the old Memo program |
-| 15 | `two-memos` | A valid signed transaction with two Memo instructions |
-| 16 | `no-memo` | A valid signed transaction with only a ComputeBudget instruction |
-| 17 | `v0-one-lookup` | A valid signed version 0 transaction with one address table lookup |
+| 14 | `system-transfer-added` `[run]`, `memo-v1-program` `[run]` | A valid signed transaction with a System transfer as well; one whose only instruction is for the old Memo program |
+| 15 | `two-memos` `[run]`, `two-memos-two-key-indexes` `[run]` | A valid signed transaction with two Memo instructions; one where the Memo program key is both key 1 and key 2, with one Memo instruction for each |
+| 16 | `no-memo` `[run]`, `no-instructions` `[run]` | A valid signed transaction with only a ComputeBudget instruction; one with an instruction count of zero |
+| 17 | `v0-one-lookup` `[run]` | A valid signed version 0 transaction with one address table lookup. No instruction uses the looked-up account. If the Memo instruction listed it, its index would be `k` and rule 13 would fire first. |
 | 18 | `trailing-byte` `[run]`, `trailing-byte-v0` `[run]` | A and A0 with `00` added |
-| 19 | `owner-absent`, `owner-not-a-signer` | `check` called with another key; a transaction where the owner is a read-only, non-signer key |
-| 20 | `memo-bit-flipped` `[run]`, `r-bit-flipped`, `s-bit-flipped`, `s-plus-l`, `signed-by-other-key`, `owner-index-1-signature-0` | A with one bit changed in the memo, in `R`, in `S`; `S` replaced by `S + L`; a valid signature from a different key; the owner at key 1 with its valid signature placed at index 0 |
-| 20 | `small-order-key-1` to `-14`, `small-order-r-1` to `-8`, `non-canonical-r` | The strings of section 3 as `owner`, and the eight standard ones as `R`; an `R` with `y` of `p` or more |
+| 19 | `owner-absent`, `owner-not-a-signer` `[run]` | `check` called with another key; a transaction where the owner is a read-only, non-signer key |
+| 20 | `memo-bit-flipped` `[run]`, `r-bit-flipped` `[run]`, `s-bit-flipped` `[run]`, `s-plus-l` `[run]`, `signed-by-other-key` `[run]`, `owner-index-1-signature-0` `[run]` | A with one bit changed in the memo, in `R`, in `S`; `S` replaced by `S + L`; a valid signature from a different key; the owner at key 1 with its valid signature placed at index 0 |
+| 20 | `small-order-key-1` to `-14` `[run]` | Each string of section 3 as `owner` and as key 0, with a forged signature for which the plain equation holds. Section 3 says how it is built. |
+| 20 | `small-order-r-identity` `[run]`, `non-canonical-r` `[run]` | `R` is the identity, written `01 00 ... 00` and written `ee ff ... ff 7f`, with the `S` that makes the plain equation hold. Section 3 says how. |
+| 20 | `small-order-r-other-1` to `-7` | The other seven standard small-order strings as `R`, with the `S` of A |
 
 Vectors that break two rules at once. They pin the order of checks. Each has
 one expected error, and a checker that tests in another order returns a
@@ -545,10 +585,26 @@ Two cautions for the reference in `crates/sig-oracle/`:
 - The checker verifies one signature. The validator verifies all of them. The
   reference must compare like with like: the owner's signature only.
 
-What the run during writing showed, for the vectors marked `[run]`: A and A0 are
-accepted by both Solana checks. Every other `[run]` vector is rejected by the
-validator's parser, except `memo-bit-flipped`, which parses and then fails
-the signature check.
+What the runs showed, for the vectors marked `[run]`:
+
+- **Solana accepts** (parses, and the owner's signature verifies): `a-legacy`,
+  `a-v0`, `a-budget-two`, `a-separate-payer`,
+  `memo-contains-instruction-bytes`, `budget-data-contains-memo` and
+  `size-964`. So do the vectors of the rules marked "Ours": `too-large-965`,
+  `system-transfer-added`, `memo-v1-program`, `two-memos`,
+  `two-memos-two-key-indexes`, `no-memo`, `no-instructions` and
+  `v0-one-lookup`.
+- **`other-signature-bad`** parses and the owner's signature verifies. The
+  fee payer's does not, so a validator drops the transaction.
+- **`owner-not-a-signer`** parses and every signature in it verifies. The
+  owner's key is not among the signer keys.
+- **Parses, and the owner's signature fails:** every rule 20 vector marked
+  `[run]`.
+- **Rejected by the validator's parser:** every other `[run]` vector,
+  including the five order vectors.
+
+A reference checker written from this note alone gave the expected result
+for every `[run]` vector, and never accepted bytes that Solana rejects.
 
 ## 8. What the checker returns, and what it does not check
 
