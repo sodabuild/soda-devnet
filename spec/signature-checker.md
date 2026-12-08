@@ -1,7 +1,8 @@
 # Signature checker
 
-Status: **Draft**. Not frozen. The open decisions are listed in
-[README.md](README.md). Section 9 marks the rules that are pending.
+Status: **Draft**. Not frozen. The decisions made and the decisions still open
+are listed in [README.md](README.md). Section 11 marks the rules that are
+pending.
 
 The signature checker is a contract on the destination chain. It answers one
 question: did this Solana key sign this Solana transaction, and what is the
@@ -29,7 +30,7 @@ Code that follows this note: `SolanaSigChecker` and `SolanaMessage` in
 `contracts/evm/src/sig/`, and the Rust reference in `crates/sig-oracle/`.
 The memo text itself is defined in [approval.md](approval.md).
 
-Every Solana rule below was read from source on this machine. Section 10
+Every Solana rule below was read from source on this machine. Section 12
 lists the files. Line numbers refer to those exact versions.
 
 ## 1. Wire layout
@@ -300,8 +301,10 @@ eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff *
 
 1. **Never accept a signature that the rule above rejects.** This is the
    safety requirement. It has no exceptions.
-2. Accept every signature the rule accepts. The checker implements the six
-   conditions, with `A = owner` and `M = signedTx[m .. end]`.
+2. Accept every signature the rule accepts, with two exceptions that are
+   listed in section 9: an `owner` whose `y` is written as `p` or more, and
+   fourteen named keys. The checker implements the six conditions, with
+   `A = owner` and `M = signedTx[m .. end]`.
 3. The small-order test on `A` is the test `[8]A = identity`, or a comparison
    against all fourteen strings above. A list of only the eight standard
    encodings is wrong.
@@ -339,19 +342,9 @@ one. `Signature::verify_non_strict` accepts every one. So for each of the
 fourteen keys, a checker without condition 2 accepts a signature that anyone
 can make.
 
-One place where the checker may be stricter than Solana: an `owner` whose `y`
-is written as `p` or more. Solana does not reject such a key for its form.
-Those encodings stand for `y` from 0 to 18 only. No private key is known for
-a point with such a `y`, so there is no valid signature to lose. If the
-implementation rejects these keys, list that as a known difference in the
-test report.
-
-A pending Solana change, SIMD-0376, would move transaction checks to the
-ZIP-215 rule. The source marks this (`solana-signature-3.6.0/src/lib.rs`,
-lines 87 to 88 and 119 to 120). The checker keeps the strict rule. Signatures
-from an honest wallet pass both rules, so nothing breaks for users. The
-checker would then reject some odd signatures that Solana accepts, which is
-the safe direction.
+The checker is stricter than Solana in two places, both on the `owner` key.
+Section 9 lists them, says why, and says how they are pinned. Section 9 also
+covers SIMD-0376, a pending change to Solana's rule.
 
 ## 4. Finding the owner's signature
 
@@ -641,7 +634,6 @@ bytes arrive with `vectors/signed-tx.json` and are run again then.
 | 14c | `budget-price-twice-two-key-indexes` `[run]` | The ComputeBudget program key is both key 1 and key 2, with one `SetComputeUnitPrice` instruction for each |
 | 15 | `two-memos` `[run]`, `two-memos-two-key-indexes` `[run]` | A valid signed transaction with two Memo instructions; one where the Memo program key is both key 1 and key 2, with one Memo instruction for each |
 | 16 | `no-memo` `[run]`, `no-instructions` `[run]` | A valid signed transaction with only a ComputeBudget instruction; one with an instruction count of zero |
-| 20 | `refused-key-1` to `-14` `[run]` | Each key of the list in section 9 as `owner` and as key 0, in the shape of A, with a valid signature. Solana accepts all fourteen. The secret scalar of each key is public, so anyone can make these. |
 | 17 | `v0-one-lookup` `[run]` | A valid signed version 0 transaction with one address table lookup. No instruction uses the looked-up account. If the Memo instruction listed it, its index would be `k` and rule 13 would fire first. |
 | 18 | `trailing-byte` `[run]`, `trailing-byte-v0` `[run]` | A and A0 with `00` added |
 | 19 | `owner-absent`, `owner-not-a-signer` `[run]` | `check` called with another key; a transaction where the owner is a read-only, non-signer key |
@@ -649,14 +641,12 @@ bytes arrive with `vectors/signed-tx.json` and are run again then.
 | 20 | `small-order-key-1` to `-14` `[run]` | Each string of section 3 as `owner` and as key 0, with a forged signature for which the plain equation holds. Section 3 says how it is built. |
 | 20 | `small-order-r-identity` `[run]`, `non-canonical-r` `[run]` | `R` is the identity, written `01 00 ... 00` and written `ee ff ... ff 7f`, with the `S` that makes the plain equation hold. Section 3 says how. |
 | 20 | `small-order-r-other-1` to `-7` | The other seven standard small-order strings as `R`, with the `S` of A |
+| 20 | `refused-key-1` to `-14` `[run]` | Each key of the list in section 9 as `owner` and as key 0, in the shape of A, with a valid signature. Solana accepts all fourteen. The secret scalar of each key is public, so anyone can make these. |
 
 Vectors that break two rules at once. They pin the order of checks. Each has
 one expected error, and a checker that tests in another order returns a
 different one.
 
-| 13 `BadAccountIndex` | `order-budget-bad-index` `[run]` | A with a `SetComputeUnitLimit` instruction in front that has the one account index `09` | 14b |
-| 14b `BadComputeBudget` | `order-budget-long-and-duplicate` `[run]` | A with two `SetComputeUnitLimit` instructions in front. The second has a `00` byte added to its data. | 14c |
-| 2 `TxTruncated` | `order-budget-cut` `[run]` | A with a `SetComputeUnitLimit` instruction after the Memo instruction, with a `00` byte added to its data, without the last byte of the transaction | 14b |
 | Expected | Vector | How it is made | The other rule it breaks |
 |---|---|---|---|
 | 6 `SignatureCountMismatch` | `order-count-before-readonly` `[run]` | A with byte 65 set to `02` and byte 66 set to `05` | 7 |
@@ -664,6 +654,9 @@ different one.
 | 13 `BadAccountIndex` | `order-system-bad-index` `[run]` | A signed transaction whose first instruction is for the System program and has the one account index `09` | 14a |
 | 13 `BadAccountIndex` | `order-second-memo-bad-index` `[run]` | A signed transaction with two Memo instructions. The second has the one account index `09`. | 15 |
 | 2 `TxTruncated` | `order-second-memo-cut` `[run]` | A signed transaction with two Memo instructions, without its last byte | 15 |
+| 13 `BadAccountIndex` | `order-budget-bad-index` `[run]` | A with a `SetComputeUnitLimit` instruction in front that has the one account index `09` | 14b |
+| 14b `BadComputeBudget` | `order-budget-long-and-duplicate` `[run]` | A with two `SetComputeUnitLimit` instructions in front. The second has a `00` byte added to its data. | 14c |
+| 2 `TxTruncated` | `order-budget-cut` `[run]` | A with a `SetComputeUnitLimit` instruction after the Memo instruction, with a `00` byte added to its data, without the last byte of the transaction | 14b |
 
 ## 7. How the checker relates to Solana's own check
 
@@ -765,9 +758,6 @@ It deliberately does not check:
   these instructions and allows one of each kind. It does not read the
   values. A compute unit price sets the Solana fee the fee payer pays, and
   the checker puts no limit on it.
-- A long memo, a long account list or unused keys can fill a transaction up
-  to the 964-byte limit. That raises the cost of rule 20. Section 10 has the
-  numbers.
 - **Who pays the Solana fee**, and whether the owner's key is marked
   read-only.
 - **Which Solana network.** The bytes do not name one. The approval's `source`
@@ -775,6 +765,9 @@ It deliberately does not check:
 
 Three consequences:
 
+- A long memo, a long account list or unused keys can fill a transaction up
+  to the 964-byte limit. That raises the cost of rule 20. Section 10 has the
+  numbers.
 - `txHash` does not identify an approval. The owner can sign the same memo in
   two transactions. And anyone can change another signer's signature bytes,
   which changes `txHash` and leaves the owner's signature valid. Use
@@ -783,44 +776,453 @@ Three consequences:
   `set-verifier` rest on this check alone. For those two types a signed
   transaction is enough, whether or not it was ever sent.
 
-## 9. Open points
+## 9. The ed25519 implementation
 
-**Other instructions (rule 14). Pending a real wallet capture.** The default
-is: besides the one Memo instruction, only ComputeBudget instructions may
-appear. No transaction signed by a real wallet has been recorded yet, so it is
-not known what Phantom or another wallet adds before signing. The choices are
-to allow nothing else, to allow a named list of programs, or to allow
-anything. The reason not to allow anything: the owner's one signature would
-then also approve whatever else the transaction does on Solana, and a wallet
-prompt for a transfer may not show the memo at all. Rule 14 freezes after the
-capture, with the list of programs the wallets were seen to add.
+Section 3 is the rule. This section names the code that carries it out, the
+compiler settings it is built with, and the two places where that code is
+stricter than the rule.
+
+The choices below were made by the owner on 2026-12-08, after the ed25519 gas
+experiment. The experiment is on branch `spike/ed25519-gas`. Its report is
+`docs/results/2026-12-08-ed25519-gas.md`, its code is in
+`contracts/evm/spikes/ed25519/` and its vectors are in `vectors/ed25519/`.
+The branch is not merged. Its report and its vectors are meant to reach
+`main` in a pull request of their own. They are not there yet.
+
+### The invariant
+
+**The checker never accepts a signature that Solana's `Signature::verify`
+rejects.** `Signature::verify` means the function of `solana-signature`
+3.6.0, which section 3 describes. No library choice, compiler setting or gas
+saving may weaken this.
+
+The other direction is allowed in listed cases only. Every signature that
+Solana accepts and the checker refuses must fall under "Known differences"
+below. Each case there is pinned by a test, so a change of library or wrapper
+that moves the set fails a test.
+
+### Library
+
+Decision S5 of [README.md](README.md), the library half.
+
+| Part | Taken from | Commit |
+|---|---|---|
+| Curve arithmetic: the multiplication `[u]B + [v]Q` and the change between the two forms of the curve the library uses | SmoothCryptoLib, `get-smooth/crypto-lib`, as it was before its rewrite of November 2026 | `d714e9824e2e2e44be3c8fd498e0de651ddc9425`, of 2024-12-14 |
+| SHA-512 | The same library, version 0.2.1 | `5d261bd33446a6eb974f4478e36ff7dacf924120`, of 2026-11-17 |
+| Everything else in the rule of section 3 | Our own strict wrapper | In the experiment: `Ed25519Strict.sol`, `SclPreOptStrictVerifier.sol` and `SclHybridStrictVerifier.sol` |
+
+The library is under the MIT licence. Its repository has no release tags, so
+both parts are pinned by commit.
+
+Why this mix:
+
+- The curve engine of version 0.2.1 was published on 2026-11-17, three weeks
+  before this decision. No audit covers it. The experiment found a defect in
+  its multiplication. The defect is being reported to the library's
+  maintainers, and this note does not describe it before they have been
+  told. The project does not use that engine. The older multiplication does
+  not have that defect.
+- The older curve code dates from the library's 2024 review by Veridise,
+  which covered its ed25519 verification. That the pinned commit is exactly
+  the reviewed code could not be shown: the commits the review report names
+  are not in the repository's public history. The statement rests on dates
+  and on the history of the files. The experiment's report has the details.
+- SHA-512 is taken from version 0.2.1 because it is the larger part of the
+  saving and the part that is easy to check. It has one right answer for
+  every input, so it can be compared with a reference implementation on as
+  many inputs as wanted. It is not audited either, and the experiment did not
+  read its assembly. The checker's tests must compare it with a reference for
+  every input length the checker can reach: the 64 bytes of `R` and `A` plus
+  a message of up to 899 bytes.
+- The cost of the choice. For the typical version 2 memo the mix measured
+  425,864 gas. Version 0.2.1 as a whole measured 380,021, which is 45,843
+  less. The older code with its own SHA-512 measured 1,601,166.
+
+What the wrapper must do, whatever the library offers:
+
+1. Never call the library's own entry point, `Verify_LE`. It takes the
+   key's curve coordinates from the caller, and it does not apply the rule
+   of section 3.
+2. Compute the key's point on the chain from the 32 `owner` bytes. This is
+   requirement 4 of section 3.
+3. Reject, before the library's curve code is called: an `owner` or an `R`
+   whose `y` is written as `p` or more; an `owner` or an `R` of small order;
+   an `S` of `L` or more; and the fourteen keys listed below.
+4. Compute `[S]B - [h]A` by negating the point `A`, not the scalar `h`.
+   Solana accepts keys whose order is not `L`, and for such a key the two
+   are not the same point.
+5. Treat a result that is the point at infinity as a reject. The identity is
+   of small order, so it is never a valid `R`.
+6. Leave the free memory pointer as it found it. The older multiplication
+   ends by setting it to a fixed value.
+
+The wrapper of the experiment is where the checker's code starts, not the
+checker. It returns a boolean where the checker reverts with `BadSignature`,
+and nobody outside the project has reviewed it.
+
+### Compiler settings
+
+Decision C1 of [README.md](README.md). The checker and the ed25519 code it
+uses are compiled with:
+
+| Setting | Value | Same as the rest of the project |
+|---|---|---|
+| `solc` | `0.8.28`, exact | Yes |
+| `evm_version` | `prague` | Yes |
+| `optimizer` | on, 200 runs | Yes |
+| `via_ir` | `false` | **No.** The rest uses `true`. |
+| `bytecode_hash` | `none` | Yes (decision C2) |
+| `cbor_metadata` | `false` | Yes (decision C2) |
+
+With `via_ir = true` the chosen curve code does not compile. solc 0.8.28
+stops with "too deep in the stack by 36 slots" in
+`src/elliptic/SCL_mulmuladdX_fullgenW.sol`. No candidate library of the
+experiment could be used with `via_ir = true`.
+
+The checker's bytecode depends on these settings, and the checker's address is
+part of every account address. So this table decides addresses, like the
+rules of section 6.
+
+These are the settings the figures of section 10 were measured with. With
+1,000,000 optimizer runs the typical check measured 410,947 gas, 14,917 less.
+The decision keeps 200.
+
+Not done yet: `contracts/evm/foundry.toml` has no entry that builds the
+checker with `via_ir = false` while the rest keeps `true`. The experiment
+built one file that way once, with forge's `compilation_restrictions`, for
+another wrapper. The entry arrives with the checker's code.
+
+### Known differences from Solana
+
+There are two. Both are on the strict side: the checker refuses and Solana
+accepts. Both concern the `owner` key only, and both give `BadSignature`.
+
+**1. An `owner` whose `y` is written as `p` or more.** `Signature::verify`
+3.6.0 reduces such a `y` and goes on (section 3). The checker refuses the
+key. These encodings stand for `y` from 0 to 18. Nobody is known to hold a
+secret for a point with such a `y`, so no valid signature is lost.
+
+For the same reason no vector can show this difference: it would take a
+valid signature by such a key. The pin is a test of the key decoding alone,
+which must refuse the encoding. The experiment's vector `key-y-not-reduced`
+has the key `f0ff...ff7f`, which is `y = p + 3`.
+
+This refusal is not optional. See "A pending change to Solana's rule" below.
+
+**2. Fourteen keys.** The chosen curve code does not handle these fourteen
+keys correctly, so the wrapper refuses them before that code is called.
+Solana accepts a valid signature by each of them.
+
+```
+5866666666666666666666666666666666666666666666666666666666666666
+58666666666666666666666666666666666666666666666666666666666666e6
+c9a3f86aae465f0e56513864510f3997561fa2c9e85ea21dc2292309f3cd6022
+d4b4f5784868c3020403246717ec169ff79e26608ea126a1ab69ee77d1b16712
+ac1999070321b2c6309cc8e31aa89a8b3baa75b5f8febf47855555a3e744bcf0
+ac1999070321b2c6309cc8e31aa89a8b3baa75b5f8febf47855555a3e744bc70
+cb4269bd5ec3fbfb90bd3d1a992a667eb6976a8b72c0006df95ffd03a12cdfb5
+a57766449a934461866051263c8785663857640e5a32d702f21e085bc31a0283
+a57766449a934461866051263c8785663857640e5a32d702f21e085bc31a0203
+1647882d2be18721a0953ecee003dc765fbd1b0bf0a5370ba29a1599c952cf56
+9599999999999999999999999999999999999999999999999999999999999999
+41e666f8fcde4d39cf63371ce5576574c4558a4a070140b87aaaaa5c18bb430f
+41e666f8fcde4d39cf63371ce5576574c4558a4a070140b87aaaaa5c18bb438f
+22bd9642a13c04046f42c2e566d59981496895748d3fff9206a002fc5ed3204a
+```
+
+The secret scalar of each of these keys is public. The first is the base
+point itself, whose secret scalar is 1. Anyone can sign for such a key, so no
+owner can hold one safely, and refusing them takes nothing from a real owner.
+The chance that a key made the ordinary way is one of the fourteen is
+negligible.
+
+The list is part of the checker's rule. Every implementation and the Rust
+reference must refuse exactly these fourteen. The pins are the vectors
+`refused-key-1` to `-14` of section 6: fourteen valid signed transactions
+that Solana accepts and the checker must answer with `BadSignature`. In the
+experiment the tests `test_knownScalarKeys` and
+`test_validSignaturesTheWrapperRejects` pin the same keys on the wrapper, and
+its generator checks the list. The fourteen keys were also computed again,
+independently, when the vectors were built for this note. They agree.
+
+**What is known about the other direction.** No input is known that the
+chosen wrapper accepts and Solana rejects. The evidence is the experiment's
+175 expected results, all checked against `solana-signature` 3.6.0, its three
+fuzz tests, and a one-off run of 1,776 more signatures on the wrapper that
+shares this curve code. That is testing. It is not a proof, and it is not a
+review. The outside review of section 11 is still wanted.
+
+### A pending change to Solana's rule: SIMD-0376
+
+Solana's rule is set to change. Two sources describe the change, and they do
+not say the same thing.
+
+- The source of `solana-signature` 3.6.0 says `Signature::verify` "will
+  switch to the zebra (ZIP-215) path as part of the SIMD-0376 cleanup"
+  (`src/lib.rs`, lines 119 to 120; also lines 87 to 88). The ZIP-215 rule
+  multiplies the equation by 8 and accepts small-order points and encodings
+  that are not in standard form. It is what `verify_non_strict` does today.
+- The proposal itself, SIMD-0376 "Relaxing Transaction Signature
+  Verification", does not adopt ZIP-215 as it is. Its rule: `A` and `R` must
+  be in standard form, `S` must be less than `L`, `A` and `R` must be on the
+  curve and not of small order, and the equation is checked multiplied by 8:
+  `[8][S]B = [8]R + [8][h]A`. It was read on 2026-12-08 in
+  `solana-foundation/solana-improvement-documents`, file
+  `proposals/0376-verify-strict.md`, at commit `4b643ca`, with status
+  "Review".
+
+Which of the two ships, and when, is not known. The Agave fork read for this
+note does not mention the proposal.
+
+What it means for this checker:
+
+1. **The invariant holds under both.** The checker accepts only if the six
+   conditions of section 3 hold and the `owner` is written with `y` below
+   `p`. Then `A` and `R` are in standard form and not of small order, `S` is
+   less than `L`, and the plain equation holds. (The one other form that is
+   not standard, a set sign bit where `x` is zero, is a small-order point.)
+   Multiplying the equation by 8 gives the new equation. So every signature
+   the checker accepts passes the proposal's rule, and ZIP-215 accepts more
+   than that. The proposal gives the same argument in its section on
+   backwards compatibility.
+2. **The first known difference becomes necessary.** The proposal rejects an
+   `A` that is not in standard form. `Signature::verify` 3.6.0 accepts one. A
+   checker that followed today's Solana exactly on this point would then
+   accept a key that Solana rejects. No signature by such a key is known, so
+   this is a matter of the rule and not of a known attack. This checker
+   refuses those keys already, so nothing has to change. The refusal must
+   stay, whatever library is used.
+3. **The list of what the checker refuses and Solana accepts grows.** After
+   the change Solana accepts a signature whose `A` or `R` has a small-order
+   part, where only the equation multiplied by 8 holds. The checker rejects
+   it with `BadSignature`. The proposal gives three such signatures. They
+   were run through `solana-signature` 3.6.0 for this note: `verify` rejects
+   all three and `verify_non_strict` accepts all three. A wallet that signs
+   the way RFC 8032 says never makes such a signature, so nothing changes
+   for users. An approval signed that way would be valid on Solana and
+   refused here. The owner signs again.
+4. **The checker does not follow the change.** It cannot: its rules are
+   fixed at deployment. It does not need to.
+5. **Tests must name the rule they compare with.** `Signature::verify` of a
+   later crate version may be the new rule. The reference in
+   `crates/sig-oracle/` must pin `solana-signature` at 3.6.0. Against a newer
+   Solana only one direction can be tested: whenever the checker accepts,
+   Solana accepts.
+
+## 10. Cost
+
+### What was measured
+
+One number per check: the gas used inside one call of the experiment's
+wrapper for the chosen library, `SclHybridStrictVerifier.verify(publicKey, r,
+s, message)`, from its first opcode to its return. `message` is the signed
+bytes of section 1.
+
+- Measured on forge 1.10.0's local EVM. **Not on a real chain.**
+- Compiled with the settings of section 9: solc 0.8.28, EVM `prague`,
+  optimizer on with 200 runs, `via_ir = false`, no metadata.
+- The values are in
+  `contracts/evm/spikes/ed25519/snapshots/scl-hybrid-legacy-200.json` on the
+  experiment's branch. Every gas figure below is from that file or is
+  arithmetic on it. The byte counts are from the experiment's vectors.
+
+What the figures leave out: rules 1 to 19 (reading the transaction), the two
+`keccak256` hashes, the call into the checker (2,600 gas for the first touch
+of its address), the calldata, the 21,000 gas of a transaction, everything
+else `submit` does, and on a rollup the fee for posting the data. The wrapper
+is experiment code. The checker's own code is measured again when it exists.
+
+### By SHA-512 block count
+
+The ed25519 check hashes `R`, `A` and the message, so 64 + n bytes for a
+message of n bytes. SHA-512 works in 128-byte blocks and adds at least 17
+bytes of padding. The number of blocks is `ceil((64 + n + 17) / 128)`.
+
+Four valid signatures were measured at each block count, all by one key, over
+the longest message that fits that count.
+
+| Blocks | Message bytes measured | Lowest | Highest | Fitted line |
+|---:|---:|---:|---:|---:|
+| 1 | 47 | 253,808 | 257,438 | 255,578 |
+| 2 | 175 | 297,769 | 298,979 | 297,823 |
+| 3 | 303 | 339,310 | 341,125 | 340,068 |
+| 4 | 431 | 380,086 | 382,667 | 382,313 |
+| 5 | 559 | 422,999 | 425,419 | 424,558 |
+| 6 | 687 | 465,146 | 468,171 | 466,803 |
+| 7 | 815 | 506,689 | 510,924 | 509,048 |
+| 8 | 943 | 550,652 | 552,467 | 551,293 |
+
+The fitted line is the least-squares line through those 32 measurements:
+**213,333 + 42,245 x blocks**. No measurement is further than 2,359 gas from
+it. The 213,333 is the curve arithmetic, the key decoding and the call
+overhead. The 42,245 is one more block: the hash function alone measured
+44,713 gas for its first block and 42,122 to 42,124 for each further one.
+
+The 8-block row was measured on messages of 943 bytes. The longest message
+the checker accepts is 899 bytes, which is also 8 blocks.
+
+The cost also moves a little with the key and with the two scalars of the
+signature. Sixteen keys, each signing one 5-block message, measured from
+422,253 to 426,580 gas, a spread of 4,327.
+
+### By transaction
+
+Seven signed Solana transactions that the experiment built. They are
+synthetic: a script made and signed them, with a key derived from a public
+label. No wallet was involved.
+
+| Transaction | What | Memo bytes | Signed bytes | Message bytes | Blocks | Gas, Prague | Gas, Osaka |
+|---|---|---:|---:|---:|---:|---:|---:|
+| `v1-memo-legacy` | Version 1 memo of the prototype, legacy | 284 | 455 | 390 | 4 | 379,562 | 395,790 |
+| `v2-memo-legacy` | Typical version 2 memo, legacy | 393 | 564 | 499 | 5 | 425,864 | 442,092 |
+| `v2-memo-legacy-budget` | The same with `SetComputeUnitLimit` and `SetComputeUnitPrice` | 393 | 616 | 551 | 5 | 424,209 | 440,437 |
+| `v2-largest-memo-legacy` | Largest version 2 memo, legacy | 564 | 735 | 670 | 6 | 466,881 | 483,109 |
+| `v2-largest-memo-v0-worst-shape` | Largest memo, version 0, separate fee payer, four ComputeBudget instructions | 564 | 902 | 773 | 7 | 508,424 | 524,652 |
+| `hash-only-memo-legacy` | Hash-only stand-in with a readable prefix, legacy | 86 | 256 | 191 | 3 | 337,780 | 354,008 |
+| `hash-only-short-memo-legacy` | Hash-only stand-in, shortest, legacy | 70 | 240 | 175 | 2 | 296,559 | 312,787 |
+
+The last two rows are what decision A1 was weighed against. The readable
+version 2 memo costs 425,864 - 337,780 = 88,084 gas more than the first and
+425,864 - 296,559 = 129,305 more than the second. No hash-only format is
+defined anywhere; the two memos are stand-ins.
+
+### Prague and Osaka
+
+The Osaka column is the same bytecode run with the EVM set to `osaka`. Osaka
+prices the modexp precompile higher (EIP-7883), and the check calls it
+several times. The difference is 16,228 gas for every one of the seven
+transactions.
+
+Whether Base and BNB Smart Chain charge the Prague or the Osaka price today
+was not confirmed. Budget for the higher one.
+
+### The largest message the checker can be asked to hash
+
+By the block formula, a message of up to 815 bytes needs at most 7 blocks. A
+message of 816 to 943 bytes needs 8.
+
+Rule 1 allows 964 bytes. Rule 4 demands at least one signature, and the
+signature count with one signature is 65 bytes that are not part of the
+message. So the largest message the checker can accept is 964 - 65 = **899
+bytes, 8 blocks**. Nothing else bounds it. With two signatures the largest
+message is 964 - 129 = 835 bytes, still 8 blocks. With three it is 771 bytes,
+7 blocks.
+
+Every way to make a message longer, and whether the rules stop it:
+
+| Route | Stopped? | Numbers |
+|---|---|---|
+| Data of ComputeBudget instructions | **Yes, by rule 14.** | At most four instructions of fixed length: 68 bytes with the program key. Before rule 14b a single such instruction could carry any amount of data. |
+| A long memo | No | The checker does not read the memo. In the shape of example A, a memo of 793 bytes gives a transaction of 964 bytes. Vector `memo-793-bytes`. The account then refuses it, because no approval memo is longer than 564 bytes, but the check has been paid for. |
+| The account list of the Memo instruction | No | One byte for each index, any number, repeats allowed. Example A with the owner's index listed 400 times is 964 bytes. Vector `size-964`. 317 indexes are enough to reach 8 blocks around example A, and 146 around the largest memo. |
+| Account keys that no instruction uses | No | 32 bytes each. Ten more keys around example A give a message of 819 bytes, 8 blocks, and twelve fit. Vector `unused-keys-12`, 948 bytes. Around the largest memo five more keys give 830 bytes, and seven fit. |
+| More signers | Not alone | Each further signer puts 32 bytes in the message and 64 outside it, or 33 if the Memo instruction lists it. The largest memo with three signers is 929 bytes with a message of 736 bytes, 7 blocks. A fourth does not fit. |
+| Version 0 | No route | It adds two bytes: the version byte and the lookup count, which rule 17 holds at zero. |
+| Lengths written in a longer form | No route | Rule 11. |
+| Header and recent blockhash | No route | Fixed size. |
+
+So the worst case is unchanged in size: **a message of 899 bytes, 8 SHA-512
+blocks, measured at 550,652 to 552,467 gas, and 16,228 more at the Osaka
+price.** Rule 14 closed one of the four routes to it. Three remain, and two
+of them work around a real approval: the `size-964` and `unused-keys-12`
+vectors carry the memo of example A, so their `memoHash` is a valid approval
+id.
+
+Without those three routes, no transaction around a version 2 memo needs more
+than 7 blocks. The longest message is then the 773 bytes of the 902-byte
+shape in the table above.
+
+Who can do this: only the owner, because the owner's signature covers the
+whole message. Who pays: whoever calls `submit`. A relayer must simulate
+before it sends.
+
+Whether Solana would execute a transaction filled in one of these ways was
+not checked. The checker does not ask (section 8).
+
+If rule 1 becomes 900 bytes (decision S4), the largest message is 835 bytes.
+That is still 8 blocks.
+
+### A rule that would close it: proposed, not adopted
+
+One rule would hold every transaction to 7 blocks, whatever the route:
+
+> Reject if the message is longer than 815 bytes, that is, if
+> `signedTx.length - 1 - 64n > 815`.
+
+It leaves 42 bytes above the largest shape the page builds (773). It would
+sit right after rule 4, where `n` is known, and it needs a new error. The
+alternative is one rule for each open route: a limit on the memo length, a
+limit on the account list, and a rule that every key is used. That is three
+rules and more to get wrong.
+
+This note does not adopt it. It is a new reject rule, it moves addresses, and
+it is not part of the decisions of 2026-12-08. It is decision S7 in
+[README.md](README.md), for the owner. With it, the gas ceiling comes from
+the 7-block figure, about 42,245 gas lower.
+
+## 11. Open points
+
+**Other instructions (rule 14). Decided, and still subject to a real wallet
+capture.** The owner decided rule 14 on 2026-12-08: besides the one Memo
+instruction, only ComputeBudget instructions, at most one of each of the four
+kinds, each in its exact form. The reason not to allow anything else: the
+owner's one signature would then also approve whatever else the transaction
+does on Solana, and a wallet prompt for a transfer may not show the memo at
+all. What is still missing: no transaction signed by a real wallet has been
+recorded, so it is not known what Phantom or another wallet adds before
+signing. Only the owner can make that capture. If a wallet adds an
+instruction that rule 14 rejects, or a ComputeBudget instruction in a form
+that rule 14b rejects, the rule must widen before it freezes, or that wallet
+cannot be used. This is decision S1 in [README.md](README.md).
 
 **Address table lookups (rule 17). Pending the same capture.** The default
-rejects any lookup. Under the default of rule 14 a lookup has no use, because
-neither allowed program reads accounts from a table. If rule 14 widens, this
-rule is decided with it.
+rejects any lookup. Under rule 14 a lookup has no use, because neither
+allowed program reads accounts from a table. If rule 14 widens, this rule is
+decided with it.
 
 **Transaction V1 (rule 3).** Rejected. Solana's SDK and the validator's parser
 already read it (`solana-message-6.0.0/src/versions/v1/`). If wallets move to
 it, approvals stop working until a new checker ships, and a new checker means
 new account addresses. Whether to parse it now is an owner decision.
 
-**Gas.** The cost of rule 20 is not measured. It grows with the message
-length: see the block counts in [approval.md](approval.md), section 6. The
-largest message the checker accepts is 899 bytes, a 964-byte transaction with
-one signature. That is 8 SHA-512 blocks, and the measurement must include it.
-The rules here do not depend on the result. The memo shape might.
+**The gas ceiling (S5). Not set.** The signature check is measured: section
+10. A ceiling must come from the 8-block figure, 550,652 to 552,467 gas plus
+16,228 at the Osaka price, unless the message limit below is adopted. Still
+not measured: the checker's own code, with its parser and its final ed25519
+code; the rest of `submit`; gas on a real chain; the data fee on a rollup.
+
+**A limit on the message length (S7). Proposed, not adopted.** Section 10. It
+would hold the check to 7 blocks.
+
+**An outside review of the ed25519 code. An open risk. Not budgeted.** The
+wrapper is our own code and has had no review from outside the project. The
+SHA-512 it uses is not audited. That the pinned curve code is the code the
+2024 review covered could not be shown commit by commit. Testing found
+defects in this library that its audits and its own tests had not, which
+says more may be there. A review before the frozen deployment is
+recommended. Nobody has decided to pay for one.
+
+**The report to the library's maintainers. Pending.** The defect found in
+the multiplication of version 0.2.1 is being reported to them privately.
+Until they have been told, nothing in this repository describes how it
+works. This note says only that a defect was found and that the project does
+not use that engine.
+
+**SIMD-0376.** Which rule Solana moves to, and when, is not known. Section 9
+shows that the checker is safe under both descriptions. Read the proposal
+again before this note freezes.
 
 **The 964-byte limit (rule 1).** It assumes a data shred carries 963 bytes. A
 resigned data shred carries 899. `publication-proof.md` must confirm the
 number before this note freezes.
 
-## 10. Sources read
+## 12. Sources read
 
 All paths are on the build machine. The registry crates are under
 `~/.cargo/registry/src/index.crates.io-*/`. The Agave fork is the checkout
 used for the local Alpenglow node, commit `91ed2dc`; its `Cargo.toml` pins the
-crate versions below (lines 222, 407, 445, 455, 498, 500 and 530).
+crate versions below (lines 222, 380, 396, 407, 445, 455, 486, 498, 500, 530
+and 551).
 
 | Crate or tree | Version | Read for |
 |---|---|---|
@@ -833,4 +1235,29 @@ crate versions below (lines 222, 407, 445, 455, 498, 500 and 530).
 | `agave-transaction-view` | 10.1.0 | The parser and sanitize rules the validator runs |
 | `spl-memo-interface` | 2.1.0 | Memo program ids |
 | `solana-sdk-ids` | 3.1.0 | ComputeBudget program id |
-| Agave fork | commit `91ed2dc` | `perf/src/sigverify.rs`, `entry/src/entry.rs`, `shred/wire-format/src/constants.rs` |
+| `solana-compute-budget-interface` | 3.1.0 | The four ComputeBudget kinds, their first data byte and their data length |
+| `solana-borsh` | 3.0.2 | How the ComputeBudget data is decoded: bytes after the number are ignored |
+| Agave fork | commit `91ed2dc` | `perf/src/sigverify.rs`, `entry/src/entry.rs`, `shred/wire-format/src/constants.rs`, `compute-budget-instruction/src/compute_budget_instruction_details.rs`, `runtime-transaction/src/transaction_meta.rs` |
+
+Read from the network on 2026-12-08, not from the build machine:
+
+| Source | Version | Read for |
+|---|---|---|
+| `solana-foundation/solana-improvement-documents`, `proposals/0376-verify-strict.md` | commit `4b643ca` | The rule SIMD-0376 proposes, its status and its vectors |
+
+From the ed25519 gas experiment, branch `spike/ed25519-gas` at commit
+`cb100f9`:
+
+| File | Read for |
+|---|---|
+| `docs/results/2026-12-08-ed25519-gas.md` | The library comparison, the compiler failures, the known differences, the evidence |
+| `contracts/evm/spikes/ed25519/snapshots/scl-hybrid-legacy-200.json` | Every gas figure of section 10 for the chosen library |
+| `contracts/evm/spikes/ed25519/snapshots/scl-legacy-200.json`, `scl-pre-opt-legacy-200.json`, `scl-hybrid-legacy-1m.json` | The three comparison figures of section 9 |
+| `contracts/evm/spikes/ed25519/src/` | What the wrapper checks, and the list of fourteen keys |
+
+How rule 14 and the new vectors were checked on 2026-12-08: each vector was
+built by a script, then given to `SanitizedTransactionView::try_new_sanitized`
+(`agave-transaction-view` 10.1.0), to `Signature::verify` (`solana-signature`
+3.6.0, which uses `solana-ed25519` 0.2.4) and to
+`process_compute_budget_instructions` of the Agave fork, built from its
+source. The tools are not in the repository.
