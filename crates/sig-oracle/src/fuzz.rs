@@ -407,6 +407,7 @@ const MUTATIONS: &[(&str, usize)] = &[
     ("refused-owner", 4),
     ("owner-not-reduced", 2),
     ("header", 6),
+    ("header-cut", 3),
     ("version", 4),
     ("too-large", 4),
     ("bad-index", 5),
@@ -816,11 +817,23 @@ fn mutate(rng: &mut Rng, kind: &str, mut model: Model) -> Case {
         }
         "header" => {
             let n = signer_count as u8;
-            match rng.below(8) {
-                0 => model.header[0] = n + 1,
+            match rng.below(9) {
+                // Fewer keys than signers, where there are two signers or
+                // more.
+                8 if n > 1 => {
+                    model.key_count = Some(vec![rng.between(1, usize::from(n) - 1) as u8])
+                }
+                0 | 8 => model.header[0] = n + 1,
                 1 => model.header[0] = n - 1,
                 2 => model.header[0] = 0x80 | n,
-                3 => model.header[1] = rng.between(usize::from(n), 255) as u8,
+                // As many read-only signers as signers, or more.
+                3 => {
+                    model.header[1] = if rng.chance(1, 2) {
+                        n
+                    } else {
+                        rng.between(usize::from(n), 255) as u8
+                    }
+                }
                 4 => model.header[2] = rng.between(usize::from(key_count - n) + 1, 255) as u8,
                 5 => model.key_count = Some(vec![0]),
                 6 => model.key_count = Some(vec![0x80 | key_count, rng.below(2) as u8]),
@@ -834,6 +847,22 @@ fn mutate(rng: &mut Rng, kind: &str, mut model: Model) -> Case {
                 }
             }
             model.signed()
+        }
+        "header-cut" => {
+            // The transaction ends inside the header or right after it,
+            // sometimes with a header that is wrong as well. Which error
+            // comes first is fixed by the order of the note.
+            let n = signer_count as u8;
+            match rng.below(4) {
+                0 => model.header[0] = n + 1,
+                1 => model.header[1] = n,
+                2 => model.header[0] = n - 1,
+                _ => {}
+            }
+            let mut bytes = model.signed();
+            let keep = message_start + usize::from(model.version_zero) + rng.below(5);
+            bytes.truncate(keep);
+            bytes
         }
         "version" => {
             match rng.below(5) {
