@@ -89,7 +89,8 @@ jobs:
         working-directory: crates/sig-oracle
     steps:
       - uses: actions/checkout@v4
-      # Keep this equal to the channel in crates/sig-oracle/rust-toolchain.toml.
+      # Keep this equal to the channel and the components in
+      # crates/sig-oracle/rust-toolchain.toml.
       - run: rustup toolchain install 1.99.1 --profile minimal --component rustfmt
       - run: cargo --version
       - run: cargo fmt --check
@@ -108,8 +109,10 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
-      # Keep this equal to the channel in crates/sig-oracle/rust-toolchain.toml.
-      - run: rustup toolchain install 1.99.1 --profile minimal
+      # Keep this equal to the channel and the components in
+      # crates/sig-oracle/rust-toolchain.toml. Without rustfmt here, the first
+      # cargo call in that folder downloads it on its own.
+      - run: rustup toolchain install 1.99.1 --profile minimal --component rustfmt
       - uses: foundry-rs/foundry-toolchain@v1
         with:
           # Keep this equal to the version in contracts/evm/README.md.
