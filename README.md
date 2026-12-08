@@ -38,12 +38,14 @@ apps/web/                 Next.js app, the /alpenglow page and /api/alpenglow/*
   scripts/                alpenglow-deploy.ts (one-time deploy for the devnet mode)
 contracts/evm/            AlpenglowSim.sol: light clients, SODA account + factory, ShredInclusion
   foundry.toml            Foundry project for new contracts and the *.t.sol tests
-  src/sig/                Ed25519.sol: the ed25519 check the signature checker is built on
+  src/sig/                the signature checker: SolanaSigChecker.sol, its parser and its ed25519 check
+  src/interfaces/         ISignatureChecker.sol, the checker's call and errors
   lib/                    forge-std and two commits of SmoothCryptoLib (git submodules)
   test/                   *.t.sol: Foundry tests; *.mjs: regression tests against a local Alpenglow node
 crates/shred-inclusion/   Rust tool that builds shred inclusion proofs from the node's ledger
-crates/sig-oracle/        Rust tool that runs Solana's own signature check over the test vectors
+crates/sig-oracle/        Rust tool that runs Solana's own parser and signature check over the test vectors
 scripts/                  alpenglow-local-node.sh (starts the local Alpenglow node)
+  sig-fuzz.sh             the differential test of the signature checker, in one command
   vectors/                the scripts that write the generated files in vectors/
 spec/                     interface notes the testnet parts are built against
 vectors/                  test data shared by Solidity, TypeScript and Rust

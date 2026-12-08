@@ -62,7 +62,8 @@ the account code, the signature checker, the approval format and the compiler
 settings. The compiler settings are the lines marked `ADDRESS` in
 `contracts/evm/foundry.toml`. The signature checker's code is everything
 under `contracts/evm/src/sig/` and the two library commits it imports, pinned
-in `contracts/evm/foundry.lock`. If your change touches any of them, say so in
+in `contracts/evm/foundry.lock`. A change to its code shows up as a changed
+`runtime-bytes` or gas figure in `contracts/evm/snapshots/sig-checker.json`. If your change touches any of them, say so in
 the pull request and add the `address-change` label. After SDK version 1 is released, such a change
 needs both maintainers to agree in writing.
 
@@ -87,7 +88,8 @@ npm --prefix contracts/evm ci && npm --prefix contracts/evm run compile
 
 # The Foundry project: formatting, build, tests. The tests rewrite
 # contracts/evm/snapshots/; the last command fails if the measured gas is not
-# the committed gas.
+# the committed gas. A test fails before that if a figure of the signature
+# checker is more than 5 percent above contracts/evm/gas-baseline/.
 git submodule update --init --recursive
 (cd contracts/evm && forge fmt --check && FOUNDRY_PROFILE=ci forge build && FOUNDRY_PROFILE=ci forge test \
   && git diff --exit-code -- snapshots)
@@ -95,9 +97,18 @@ git submodule update --init --recursive
 # The generated files in vectors/ are what their scripts write.
 npm --prefix scripts/vectors ci && npm --prefix scripts/vectors run check
 
-# Solana's own signature check agrees with the ed25519 vectors.
+# Solana's own code agrees with the vectors: the signature check with the
+# ed25519 vectors, the parser and the signature check with the signed
+# transactions. And the committed fuzz sample is what the generator writes.
 (cd crates/sig-oracle && cargo fmt --check && cargo test --locked \
-  && cargo run --release --locked -- ed25519 ../../vectors/ed25519)
+  && cargo run --release --locked -- ed25519 ../../vectors/ed25519 \
+  && cargo run --release --locked -- tx ../../vectors/signed-tx.json \
+  && cargo run --release --locked -- fuzz check 200 ../../vectors/signed-tx-fuzz-sample.jsonl)
+
+# The differential test of the signature checker: 10,000 generated
+# transactions, the contract against Solana's own code and the rules written
+# in Rust. About 15 seconds once both tools are built.
+bash scripts/sig-fuzz.sh
 
 # The web app type-checks.
 npm --prefix apps/web ci && (cd apps/web && npx tsc --noEmit)
