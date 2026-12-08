@@ -685,6 +685,73 @@ SMALL_ORDER.forEach((key, i) => {
     others.forEach((r, i) => bad20(`small-order-r-other-${i + 1}`, replaced(A, 1, r, 32), `A with R replaced by the small-order encoding ${hex(r)}. S is the S of A.`));
 }
 
+// The same seven strings as R, each with a signature for which the plain
+// equation holds. `small-order-r-other-1` to `-7` above do not show that
+// condition 4 is there: their equation does not hold, so condition 6 rejects
+// them on any implementation. And `small-order-r-identity` is rejected a
+// second way by a verifier that refuses the identity as the computed point.
+// Here only condition 4 rejects.
+//
+// The key is [a]B + T, with a the owner's secret scalar and T a point of
+// order 8. It is not of small order, so it passes condition 2. With S = h * a
+// the computed point is [S]B - [h]A = -[h]T, a small-order point. The recent
+// blockhash is changed until that point is the R wanted.
+{
+    const a = secretScalar(OWNER_SEED);
+    const ORDER_8 = Point.fromBytes(unhex("26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc05"));
+    assert(smallOrder(ORDER_8) === 8n, "a point of order 8");
+    const keyPoint = Point.fromBytes(OWNER_KEY).add(ORDER_8);
+    const key = keyPoint.toBytes();
+    assert(!keyPoint.isSmallOrder() && !REFUSED.has(hex(key)) && leToBig(key) % (1n << 255n) < P, "the key is one the checker takes");
+    const standard = SMALL_ORDER.filter((e) => same(Point.fromBytes(e, true).toBytes(), e));
+    const others = standard.filter((e) => hex(e) !== "01" + "00".repeat(31));
+    others.forEach((r, i) => {
+        const rPoint = Point.fromBytes(r, true);
+        for (let counter = 0; ; counter++) {
+            assert(counter < 65536, "a blockhash is found");
+            const blockhash = BLOCKHASH.slice();
+            blockhash[0] = counter & 0xff;
+            blockhash[1] = counter >> 8;
+            const msg = message({header: [1, 0, 1], keys: [key, MEMO_PROGRAM], instructions: [instruction(1, [0], MEMO_A)], blockhash});
+            const h = hashScalar(r, key, msg);
+            const s = mod(h * a, L);
+            if (!Point.BASE.multiplyUnsafe(s).subtract(keyPoint.multiplyUnsafe(h)).equals(rPoint)) continue;
+            const tx = cat([1], r, bigToLe32(s), msg);
+            // The computed point is R, byte for byte: conditions 1, 2, 3, 5 and 6 hold.
+            assert(same(Point.BASE.multiplyUnsafe(s).subtract(keyPoint.multiplyUnsafe(h)).toBytes(), r), "the plain equation holds, and R is in standard form");
+            assert(!solanaStrictVerify(key, tx.slice(1, 65), msg), "Solana's rule rejects it");
+            bad20(
+                `extra-small-order-r-holds-${i + 1}`, tx,
+                `R is the small-order encoding ${hex(r)}, of order ${smallOrder(rPoint)}. The key is the owner's key plus a point of order 8, as owner and as key 0, and the recent blockhash is chosen so that [S]B - [h]A is exactly R. Only condition 4 of section 3 rejects it.`,
+                {owner: key, inNote: false},
+            );
+            break;
+        }
+    });
+}
+
+// A signature for which the computed point is -R: the same y as R, and x
+// with the other sign. S = h * a - r, where R = [r]B. The two encodings
+// differ in one bit, the sign bit of x. Condition 6 compares all 32 bytes, so
+// it rejects. A verifier that compared y alone would accept.
+{
+    const a = secretScalar(OWNER_SEED);
+    const r = mod(leToBig(sha512(utf8(`${LABEL} / the computed point is minus R / nonce`))), L);
+    const rPoint = Point.BASE.multiplyUnsafe(r);
+    const rBytes = rPoint.toBytes();
+    const h = hashScalar(rBytes, OWNER_KEY, messageA);
+    const s = mod(h * a - r, L);
+    const computed = Point.BASE.multiplyUnsafe(s).subtract(Point.fromBytes(OWNER_KEY).multiplyUnsafe(h));
+    assert(computed.equals(rPoint.negate()), "the computed point is -R");
+    const difference = computed.toBytes().map((byte, i) => byte ^ rBytes[i]);
+    assert(difference.slice(0, 31).every((byte) => byte === 0) && difference[31] === 0x80, "the two encodings differ in the sign bit alone");
+    bad20(
+        "extra-computed-point-is-minus-r", cat([1], rBytes, bigToLe32(s), messageA),
+        "The message of A. R is [r]B and S is h * a - r, so [S]B - [h]A is -R: the encoding of R with the sign bit of x turned. Condition 6 of section 3 rejects it.",
+        {inNote: false},
+    );
+}
+
 // The fourteen keys the checker refuses (section 9 of the note), each with a
 // valid signature. Solana accepts all fourteen. The secret scalar of each
 // key is public: the key is [k]B, plus the point of order 2 for the last
