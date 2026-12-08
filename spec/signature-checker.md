@@ -1153,6 +1153,49 @@ version 2 memo costs 425,864 - 337,780 = 88,084 gas more than the first and
 425,864 - 296,559 = 129,305 more than the second. No hash-only format is
 defined anywhere; the two memos are stand-ins.
 
+### The whole `check`
+
+Measured on 2026-12-08, once the checker existed. The code is on branch
+`feat/sig-checker`, the figures are in
+`contracts/evm/snapshots/sig-checker.json` there, and
+`docs/results/2026-12-08-sig-checker-gas.md` has the method and every row.
+
+One number per transaction: the gas used inside one call of
+`SolanaSigChecker.check`, from its first opcode to its return. Rules 1 to 20
+and the two hashes are in it. The EVM and the compiler settings are those
+above. It still leaves out the call into the checker, the calldata, the
+21,000 gas of a transaction and everything else `submit` does.
+
+| Transaction | Signed bytes | Blocks | `check`, Prague | Of which rules 1 to 19 and the two hashes | `check`, Osaka |
+|---|---:|---:|---:|---:|---:|
+| `v1-memo-legacy` | 455 | 4 | 388,824 | 8,763 | 405,052 |
+| `v2-memo-legacy` | 564 | 5 | 435,189 | 8,835 | 451,417 |
+| `v2-memo-legacy-budget` | 616 | 5 | 439,328 | 14,635 | 455,556 |
+| `v2-largest-memo-legacy` | 735 | 6 | 476,296 | 8,941 | 492,524 |
+| `v2-largest-memo-v0-worst-shape` | 902 | 7 | 530,503 | 21,623 | 546,731 |
+| `hash-only-memo-legacy` | 256 | 3 | 346,622 | 8,322 | 362,850 |
+| `hash-only-short-memo-legacy` | 240 | 2 | 305,401 | 8,322 | 321,629 |
+| `extra-most-parser-work`, the most expensive accepted transaction found | 964 | 8 | 584,344 | 33,836 | 600,572 |
+
+The fifth column was measured as a call of its own, on a test contract that
+runs the same code without rule 20. The whole check is that figure plus the
+signature check of the tables above plus about 400 gas.
+
+Reading the transaction costs about 8,800 gas with one Memo instruction and
+about 2,900 more for each ComputeBudget instruction. A list of account
+indexes costs about 600 gas for every 32 indexes. The memo's length hardly
+matters here: it is hashed once with `keccak256`.
+
+The last row is a transaction built to cost the parser as much as the rules
+allow: one instruction of each of the four ComputeBudget kinds, and a Memo
+instruction with an empty memo that lists 726 account indexes. It is 964
+bytes, with a message of 899 bytes. It is one sample. Its signature check
+measured 550,147 gas, and the four 8-block messages of the table by block
+count reached 552,555, so allow about 2,400 gas more: **about 587,000 gas on
+Prague and 603,000 on Osaka for the most expensive transaction the checker
+accepts.** A gas ceiling must come from this figure, not from the signature
+check alone.
+
 ### Prague and Osaka
 
 The Osaka column is the same bytecode run with the EVM set to `osaka`. Osaka
@@ -1252,11 +1295,11 @@ already read it (`solana-message-6.0.0/src/versions/v1/`). If wallets move to
 it, approvals stop working until a new checker ships, and a new checker means
 new account addresses. Whether to parse it now is an owner decision.
 
-**The gas ceiling (S5). Not set.** The signature check is measured: section
-10. A ceiling must come from the 8-block figure, 550,652 to 552,467 gas plus
-16,228 at the Osaka price, unless the message limit below is adopted. Still
-not measured: the checker's own code, with its parser and its final ed25519
-code; the rest of `submit`; gas on a real chain; the data fee on a rollup.
+**The gas ceiling (S5). Not set.** The signature check and the whole `check`
+are measured: section 10. A ceiling must come from the most expensive
+accepted transaction, about 587,000 gas on Prague and 603,000 at the Osaka
+price, unless the message limit below is adopted. Still not measured: the
+rest of `submit`; gas on a real chain; the data fee on a rollup.
 
 **A limit on the message length (S7). Proposed, not adopted.** Section 10. It
 would hold the check to 7 blocks.
