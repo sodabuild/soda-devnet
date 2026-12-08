@@ -940,7 +940,7 @@ Decision S5 of [README.md](README.md), the library half.
 |---|---|---|
 | Curve arithmetic: the multiplication `[u]B + [v]Q` and the change between the two forms of the curve the library uses | SmoothCryptoLib, `get-smooth/crypto-lib`, as it was before its rewrite of November 2026 | `d714e9824e2e2e44be3c8fd498e0de651ddc9425`, of 2024-12-14 |
 | SHA-512 | The same library, version 0.2.1 | `5d261bd33446a6eb974f4478e36ff7dacf924120`, of 2026-11-17 |
-| Everything else in the rule of section 3 | Our own strict wrapper | In the experiment: `Ed25519Strict.sol`, `SclPreOptStrictVerifier.sol` and `SclHybridStrictVerifier.sol` |
+| Everything else in the rule of section 3 | Our own strict wrapper | In the experiment: `Ed25519Strict.sol`, `SclPreOptStrictVerifier.sol` and `SclHybridStrictVerifier.sol`. In the checker: `contracts/evm/src/sig/Ed25519.sol` on branch `feat/sig-checker`. |
 
 The library is under the MIT licence. Its repository has no release tags, so
 both parts are pinned by commit.
@@ -984,12 +984,22 @@ What the wrapper must do, whatever the library offers:
    are not the same point.
 5. Treat a result that is the point at infinity as a reject. The identity is
    of small order, so it is never a valid `R`.
-6. Leave the free memory pointer as it found it. The older multiplication
-   ends by setting it to a fixed value.
+6. Leave the free memory pointer as it found it, and every byte below it.
+   The older multiplication ends by setting the pointer to a fixed value,
+   and it writes six words at a fixed address, `0x880`, whatever the caller
+   holds there.
 
 The wrapper of the experiment is where the checker's code starts, not the
 checker. It returns a boolean where the checker reverts with `BadSignature`,
 and nobody outside the project has reviewed it.
+
+The checker's own copy is `Ed25519.sol`, named in the table above. By the
+report of the experiment it makes the same checks in the same order, and it
+differs in one thing: the experiment's wrapper restored the pointer only,
+and the checker's copy also saves and restores the six words. That costs 88
+gas for each check. Its list of refused keys is the list below, key for key.
+The two files were not compared line by line for this note. Nobody outside
+the project has reviewed the copy either.
 
 ### Compiler settings
 
@@ -1018,10 +1028,14 @@ These are the settings the figures of section 10 were measured with. With
 1,000,000 optimizer runs the typical check measured 410,947 gas, 14,917 less.
 The decision keeps 200.
 
-Not done yet: `contracts/evm/foundry.toml` has no entry that builds the
-checker with `via_ir = false` while the rest keeps `true`. The experiment
-built one file that way once, with forge's `compilation_restrictions`, for
-another wrapper. The entry arrives with the checker's code.
+Done on branch `feat/sig-checker`, not on `main` yet:
+`contracts/evm/foundry.toml` there builds everything under
+`contracts/evm/src/sig/` and the two library copies with `via_ir = false`,
+through forge's `compilation_restrictions`, and the rest with `true`. A file
+of the other side that imports from `src/sig/` stops the build.
+`test/CompilerSettings.t.sol` reads the build output and fails if either side
+was built the other way. Built with these settings the checker is 10,735
+bytes of runtime code.
 
 ### Known differences from Solana
 
@@ -1076,20 +1090,6 @@ experiment the tests `test_knownScalarKeys` and
 its generator checks the list. The fourteen keys were also computed again,
 independently, when the vectors were built for this note. They agree.
 
-**What is known about the other direction.** No input is known that the
-chosen wrapper accepts and Solana rejects. The evidence is the experiment's
-175 expected results, all checked against `solana-signature` 3.6.0, its three
-fuzz tests, and a one-off run of 1,776 more signatures on the wrapper that
-shares this curve code. That is testing. It is not a proof, and it is not a
-review. The outside review of section 11 is still wanted.
-
-### A pending change to Solana's rule: SIMD-0376
-
-Solana's rule is set to change. Two sources describe the change, and they do
-not say the same thing.
-
-- The source of `solana-signature` 3.6.0 says `Signature::verify` "will
-  switch to the zebra (ZIP-215) path as part of the SIMD-0376 cleanup"
 Those fourteen vectors do not show that the refusal is in the code. Tried on
 2026-12-08: with the refusal taken out of the checker's code, all 144 vectors
 still give their expected result, because the curve code does not verify
@@ -1104,6 +1104,20 @@ the computed point, and for condition 1 of section 3. No signed transaction
 among the 144 isolates one of them, and tests of the ed25519 code alone pin
 them.
 
+**What is known about the other direction.** No input is known that the
+chosen wrapper accepts and Solana rejects. The evidence is the experiment's
+175 expected results, all checked against `solana-signature` 3.6.0, its three
+fuzz tests, and a one-off run of 1,776 more signatures on the wrapper that
+shares this curve code. That is testing. It is not a proof, and it is not a
+review. The outside review of section 11 is still wanted.
+
+### A pending change to Solana's rule: SIMD-0376
+
+Solana's rule is set to change. Two sources describe the change, and they do
+not say the same thing.
+
+- The source of `solana-signature` 3.6.0 says `Signature::verify` "will
+  switch to the zebra (ZIP-215) path as part of the SIMD-0376 cleanup"
   (`src/lib.rs`, lines 119 to 120; also lines 87 to 88). The ZIP-215 rule
   multiplies the equation by 8 and accepts small-order points and encodings
   that are not in standard form. It is what `verify_non_strict` does today.
