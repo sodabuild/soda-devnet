@@ -370,6 +370,28 @@ The checker reads the bytes once, left to right, and makes each check at the
 point given below. The first check that fails decides the error. Rule 2 can
 fire at any point after rule 1.
 
+Three more rules fix the order where the table alone does not. Without them
+two correct implementations can return different errors for the same bytes.
+
+- Where two rules fall at the same point, the rule with the lower number is
+  checked first.
+- A list is checked for length before any of its bytes are looked at. If the
+  signatures, the keys, an instruction's account indexes or its data would
+  run past the end, that is rule 2, whatever the bytes that are present
+  contain.
+- One instruction is read in this order:
+  1. `program_id_index`: rule 2, then rule 12.
+  2. The number of account indexes: rule 2, then rule 11.
+  3. The account indexes: rule 2 for the whole list, then rule 13 for each
+     index in turn.
+  4. The data length: rule 2, then rule 11.
+  5. The data: rule 2.
+  6. Rule 14, then rule 15.
+
+  So an instruction that is malformed and also not allowed gets the error for
+  its form. Rules 14 and 15 are never checked on an instruction that has not
+  been read to its end.
+
 Each error is a Solidity custom error with no arguments.
 
 | # | When | Reject if | Error |
@@ -456,8 +478,10 @@ hashes, or the named error. The file gets its row in `vectors/README.md` in
 the same pull request. Real wallet transactions go in `vectors/wallet/`.
 
 "A" is the legacy transaction of section 2 and "A0" its version 0 form. A
-vector marked `[run]` has already been run through Solana's parser and
-signature check during the writing of this note. Section 7 gives the result.
+vector marked `[run]` has been built once and run through Solana's parser and
+signature check, during the writing or the review of this note. Section 7
+gives the result. Those bytes are not committed. The committed bytes arrive
+with `vectors/signed-tx.json` and are run again then.
 
 | Rule | Vector | How it is made |
 |---|---|---|
@@ -485,6 +509,18 @@ signature check during the writing of this note. Section 7 gives the result.
 | 19 | `owner-absent`, `owner-not-a-signer` | `check` called with another key; a transaction where the owner is a read-only, non-signer key |
 | 20 | `memo-bit-flipped` `[run]`, `r-bit-flipped`, `s-bit-flipped`, `s-plus-l`, `signed-by-other-key`, `owner-index-1-signature-0` | A with one bit changed in the memo, in `R`, in `S`; `S` replaced by `S + L`; a valid signature from a different key; the owner at key 1 with its valid signature placed at index 0 |
 | 20 | `small-order-key-1` to `-14`, `small-order-r-1` to `-8`, `non-canonical-r` | The strings of section 3 as `owner`, and the eight standard ones as `R`; an `R` with `y` of `p` or more |
+
+Vectors that break two rules at once. They pin the order of checks. Each has
+one expected error, and a checker that tests in another order returns a
+different one.
+
+| Expected | Vector | How it is made | The other rule it breaks |
+|---|---|---|---|
+| 6 `SignatureCountMismatch` | `order-count-before-readonly` `[run]` | A with byte 65 set to `02` and byte 66 set to `05` | 7 |
+| 2 `TxTruncated` | `order-account-list-cut` `[run]` | One instruction that says five account indexes follow. Only two bytes follow, `09 00`, and the input ends. | 13 |
+| 13 `BadAccountIndex` | `order-system-bad-index` `[run]` | A signed transaction whose first instruction is for the System program and has the one account index `09` | 14 |
+| 13 `BadAccountIndex` | `order-second-memo-bad-index` `[run]` | A signed transaction with two Memo instructions. The second has the one account index `09`. | 15 |
+| 2 `TxTruncated` | `order-second-memo-cut` `[run]` | A signed transaction with two Memo instructions, without its last byte | 15 |
 
 ## 7. How the checker relates to Solana's own check
 
