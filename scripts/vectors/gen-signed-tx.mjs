@@ -823,6 +823,8 @@ extra(
     extra("extra-owner-key-twice-first-valid", "accept", SOLANA.accepts, cat([2], valid, invalid, msg), "The owner's key is both key 0 and key 1. Signature 0 is valid and signature 1 is not. The first position counts.", {memoId: MEMO_A_ID});
     extra("extra-owner-key-twice-second-valid", "BadSignature", SOLANA.signature, cat([2], invalid, valid, msg), "The owner's key is both key 0 and key 1. Signature 1 is valid and signature 0 is not. The first position counts.", {rule: 20});
 }
+extra("extra-account-index-0x80", "BadAccountIndex", SOLANA.parser, replaced(A, 168, [0x80]), "A with byte 168, the account index, set to 80: an index with its top bit set.", {rule: 13});
+extra("extra-account-index-0xff", "BadAccountIndex", SOLANA.parser, replaced(A, 168, [0xff]), "A with byte 168, the account index, set to ff.", {rule: 13});
 extra("extra-lookup-count-0x80", "LookupsNotAllowed", SOLANA.parser, replaced(A0, A0.length - 1, [0x80]), "A0 with its last byte, the lookup count, set to 80.", {rule: 17});
 
 // ------------------------------------------------------------------- main

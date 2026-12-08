@@ -211,7 +211,7 @@ mod tests {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../vectors/signed-tx.json");
         let report = check_file(&path).unwrap();
         assert_eq!(report.mismatches, 0);
-        assert_eq!(report.checked, 133);
+        assert_eq!(report.checked, 135);
     }
 
     /// A file that expects the checker to accept what Solana rejects is

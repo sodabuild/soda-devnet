@@ -217,7 +217,7 @@ contract SolanaSigCheckerMemoryTest is SignedTxVectors {
                 assertEq(revertData, abi.encodePacked(_selector(c.expected)), c.name);
             }
         }
-        assertEq(rejected, 115);
+        assertEq(rejected, 117);
     }
 
     /// A fresh transaction, or the same with one bit of its message changed,
