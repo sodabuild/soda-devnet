@@ -1,0 +1,18 @@
+[package]
+name = "sig-oracle"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Runs Solana's own code over the signature checker's test vectors."
+license = "MIT"
+
+# Not part of a workspace, like crates/shred-inclusion: each tool has its own
+# lock file, so one tool's Solana versions never move another's.
+[workspace]
+
+[dependencies]
+# The crate a Solana validator checks transaction signatures with. An exact
+# version, so the rule tested is the rule the vectors and the contract were
+# written for. Cargo.lock pins solana-ed25519 0.2.4, where the rule lives.
+solana-signature = { version = "=3.6.0", features = ["verify"] }
+serde_json = "1"
