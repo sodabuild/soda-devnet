@@ -1040,6 +1040,9 @@ pub struct Verdict {
     pub stricter: Option<&'static str>,
     /// Set if the case breaks one of the two things that must hold.
     pub problem: Option<String>,
+    /// True if the rules accept the case although a signature that is not
+    /// the owner's does not verify. A validator drops such a transaction.
+    pub other_signature_bad: bool,
 }
 
 pub fn verdict(case: &Case) -> Verdict {
@@ -1079,6 +1082,7 @@ pub fn verdict(case: &Case) -> Verdict {
         ));
     }
     Verdict {
+        other_signature_bad: expected.is_ok() && !view.all_signatures_verify,
         expected,
         solana: view.answer,
         stricter,
@@ -1115,6 +1119,8 @@ fn line(id: u64, case: &Case, verdict: &Verdict) -> String {
 pub struct Summary {
     pub cases: usize,
     pub problems: usize,
+    /// Accepted cases in which another signature does not verify.
+    pub other_signature_bad: usize,
     pub by_expected: BTreeMap<&'static str, usize>,
     pub by_solana: BTreeMap<&'static str, usize>,
     pub by_stricter: BTreeMap<&'static str, usize>,
@@ -1134,6 +1140,7 @@ pub fn corpus(seed: u64, count: u64) -> (String, Summary) {
             eprintln!("case {id} ({}): {problem}", case.kind);
         }
         summary.cases += 1;
+        summary.other_signature_bad += usize::from(verdict.other_signature_bad);
         *summary
             .by_expected
             .entry(expected_word(&verdict.expected))
@@ -1157,6 +1164,10 @@ fn print(summary: &Summary) {
     for (word, count) in &summary.by_expected {
         println!("    {word:<24} {count:>6}");
     }
+    println!(
+        "  of the accepted, {} carry another signature that does not verify: a validator drops them",
+        summary.other_signature_bad
+    );
     println!("  what Solana's own code answers:");
     for (word, count) in &summary.by_solana {
         println!("    {word:<24} {count:>6}");
