@@ -3,15 +3,28 @@
 //! vector file is not what Solana answers.
 //!
 //! ```text
-//! sig-oracle ed25519 <folder>     the files of vectors/ed25519/
+//! sig-oracle ed25519 <folder>                    the files of vectors/ed25519/
+//! sig-oracle tx <file>                           vectors/signed-tx.json
+//! sig-oracle fuzz write <count> <file> [seed]    write a corpus for the differential test
+//! sig-oracle fuzz check <count> <file> [seed]    fail if the file is not what `write` writes
 //! ```
 //!
 //! One mode per kind of check, each in its own module with one entry point,
-//! `run(&[String]) -> Result<Report, String>`. To add a mode, for example the
-//! transaction parser against `agave-transaction-view`, add a module with
-//! that function and one line to `MODES`.
+//! `run(&[String]) -> Result<Report, String>`. To add a mode, add a module
+//! with that function and one line to `MODES`.
+//!
+//! Three modules are shared by the transaction modes: `solana` asks Solana's
+//! own code about a transaction, `reference` is the signature checker's
+//! rules written a second time, and `signer` makes keys and signatures for
+//! the fuzz corpus.
 
 mod ed25519;
+mod fuzz;
+mod reference;
+mod rng;
+mod signer;
+mod solana;
+mod tx;
 mod vectors;
 
 use std::{env, process::ExitCode};
@@ -27,12 +40,26 @@ pub struct Report {
 type Mode = fn(&[String]) -> Result<Report, String>;
 
 /// Name, arguments, what it does, and the function that runs it.
-const MODES: &[(&str, &str, &str, Mode)] = &[(
-    "ed25519",
-    "<folder>",
-    "check the files of vectors/ed25519/ against solana-signature 3.6.0",
-    ed25519::run,
-)];
+const MODES: &[(&str, &str, &str, Mode)] = &[
+    (
+        "ed25519",
+        "<folder>",
+        "check the files of vectors/ed25519/ against solana-signature 3.6.0",
+        ed25519::run,
+    ),
+    (
+        "tx",
+        "<file>",
+        "check vectors/signed-tx.json against agave-transaction-view 10.1.0, solana-signature 3.6.0 and the checker's rules written in Rust",
+        tx::run,
+    ),
+    (
+        "fuzz",
+        "write|check <count> <file> [seed]",
+        "write the corpus of the differential test, or check a committed one",
+        fuzz::run,
+    ),
+];
 
 fn usage() -> String {
     let mut text = String::from("usage:\n");

@@ -4,8 +4,8 @@
   "type": "module",
   "description": "Writes the generated test data in vectors/. See vectors/README.md.",
   "scripts": {
-    "write": "node gen-ed25519.mjs && node gen-sha512.mjs",
-    "check": "node gen-ed25519.mjs --check && node gen-sha512.mjs --check"
+    "write": "node gen-ed25519.mjs && node gen-sha512.mjs && node gen-approval.mjs && node gen-signed-tx.mjs",
+    "check": "node gen-ed25519.mjs --check && node gen-sha512.mjs --check && node gen-approval.mjs --check && node gen-signed-tx.mjs --check"
   },
   "dependencies": {
     "@noble/curves": "2.0.1",

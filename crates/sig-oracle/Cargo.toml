@@ -15,4 +15,14 @@ license = "MIT"
 # version, so the rule tested is the rule the vectors and the contract were
 # written for. Cargo.lock pins solana-ed25519 0.2.4, where the rule lives.
 solana-signature = { version = "=3.6.0", features = ["verify"] }
+# The parser and the sanitize rules a validator runs on an incoming
+# transaction. An exact version, for the same reason.
+agave-transaction-view = "=10.1.0"
 serde_json = "1"
+# keccak256, for the two hashes the checker returns.
+sha3 = "0.11"
+# SHA-512 to sign with, and SHA-256 for the fuzz generator's byte stream.
+sha2 = "0.11"
+# The fuzz generator signs with this crate, not with the one that verifies:
+# solana-ed25519 is Solana's fork, this is the original.
+curve25519-dalek = "4.1.3"

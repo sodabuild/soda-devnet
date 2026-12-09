@@ -8,9 +8,11 @@ here side by side:
   Alpenglow finality certificate (a BLS12-381 aggregate signature) with the
   EIP-2537 precompiles.
 - **The Foundry project.** New contracts go in `src/` and are built and tested
-  with Foundry. Today `src/` holds one thing: `src/sig/Ed25519.sol`, the
-  ed25519 signature check the signature checker will be built on. The other
-  Foundry tests pin the prototype's behaviour.
+  with Foundry. Today `src/` holds the signature checker:
+  `src/sig/SolanaSigChecker.sol`, its parser `src/sig/SolanaMessage.sol`, the
+  ed25519 check `src/sig/Ed25519.sol`, and the interface
+  `src/interfaces/ISignatureChecker.sol`. The other Foundry tests pin the
+  prototype's behaviour.
 
 The two have separate builds and never share an output folder:
 
@@ -55,10 +57,11 @@ Run these from `contracts/evm/`:
 | Command | What it does |
 |---|---|
 | `forge build` | Compiles everything into `forge-out/` |
-| `forge test` | Runs every `test/**/*.t.sol` on a local Prague EVM. No node, no key, no network. It also rewrites `snapshots/ed25519.json` with the gas it measured. |
+| `forge test` | Runs every `test/**/*.t.sol` on a local Prague EVM. No node, no key, no network. It also rewrites the two files in `snapshots/` with the gas it measured. |
 | `FOUNDRY_PROFILE=ci forge test` | The same with 2,048 fuzz runs per test instead of 256, and a compiler warning fails the build. CI runs this. |
 | `forge fmt` | Formats `src/`, `test/` and `script/` |
 | `forge fmt --check` | Fails if a file is not formatted. CI runs this. |
+| `bash ../../scripts/sig-fuzz.sh` | The differential test of the signature checker: generates 10,000 signed transactions with `crates/sig-oracle` and runs the contract over them. Needs cargo as well. CI runs this. See [The differential test](#the-differential-test). |
 
 `forge fmt` skips `AlpenglowSim.sol` (`ignore` in `foundry.toml`), so
 `forge fmt --check` never asks for the prototype to be reformatted. The
@@ -69,14 +72,18 @@ prototype keeps its current formatting until it is deleted.
 | Path | What |
 |---|---|
 | `src/` | New contracts. See [docs/repo-layout.md](../../docs/repo-layout.md) for the folders inside it. |
-| `src/sig/` | The signature checker. Today: `Ed25519.sol`. Built without the IR pipeline. |
+| `src/sig/` | The signature checker: `SolanaSigChecker.sol`, `SolanaMessage.sol`, `Ed25519.sol`. Built without the IR pipeline. |
+| `src/interfaces/` | Interfaces both sides of the build may import. Today: `ISignatureChecker.sol`. |
 | `test/*.t.sol` | Foundry tests |
-| `test/sig/` | Tests of `src/sig/`, and the two small contracts they call the library through |
+| `test/sig/` | Tests of `src/sig/`, and the three small contracts they reach the code through |
 | `test/prototype/*.t.sol` | Foundry tests that pin the prototype. Delete each one in the pull request that deletes the prototype contract it tests. |
 | `test/*.mjs`, `test/proto/` | The prototype's Node scripts. Foundry ignores them. |
 | `lib/forge-std/` | The test library, a git submodule |
 | `lib/crypto-lib/`, `lib/crypto-lib-pre-opt/` | SmoothCryptoLib at two commits, git submodules. See [Libraries](#libraries). |
 | `snapshots/ed25519.json` | The measured gas of the ed25519 check. Written by `forge test`. Committed. |
+| `snapshots/sig-checker.json` | The measured gas of the whole check. Written by `forge test`. Committed. |
+| `gas-baseline/sig-checker.json` | The figures of 2026-12-08 that a test compares the measured gas with. Never written by a test. Committed. |
+| `fuzz-corpus/` | The generated corpus of the differential test. Written by `scripts/sig-fuzz.sh`. Git-ignored. |
 | `foundry.lock` | Records the tag or commit of each library. Committed. |
 
 ### Compiler settings
@@ -181,9 +188,117 @@ signature checker's code was built through the IR pipeline, or the prototype
 and its tests without it. It also deploys a `src/sig/` contract from the
 build output and calls it, from a test on the IR side.
 
-Measured: `test/sig/Ed25519Caller.sol`, a contract with one function that
-calls the library, is 8,161 bytes of deployed code. The limit is 24,576. The
-checker will be larger, because it also parses the transaction.
+Measured: the signature checker is 10,735 bytes of deployed code. The limit
+is 24,576. `test/sig/Ed25519Caller.sol`, a contract with one function that
+calls the ed25519 library and nothing else, is 8,161 bytes.
+
+### The signature checker
+
+`src/sig/SolanaSigChecker.sol` is the contract of the interface note
+`spec/signature-checker.md`. It answers one
+question: did this Solana key sign this Solana transaction, and what is the
+hash of the memo in it?
+
+```solidity
+interface ISignatureChecker {
+    // Reverts unless `signedTx` is a Solana transaction the note accepts and
+    // `owner` signed it.
+    // memoHash: keccak256 of the data of the one Memo instruction.
+    // txHash:   keccak256 of all of `signedTx`.
+    function check(bytes32 owner, bytes calldata signedTx)
+        external view returns (bytes32 memoHash, bytes32 txHash);
+}
+```
+
+The interface is `src/interfaces/ISignatureChecker.sol`. It also declares the
+nineteen errors, one for each way a transaction can be refused. Each is a
+custom error with no arguments, and the first rule that fails decides which.
+
+The checker has no storage, no constructor arguments, no owner and no
+settings. It emits nothing and calls nothing but the modexp precompile. Its
+address will be part of every account address, and it cannot be changed after
+deployment.
+
+**Every transaction it has been tested on is synthetic.** No transaction
+signed by a real wallet has been recorded yet. Rule 14 of the note, which
+says what may stand beside the Memo instruction, is still subject to that
+capture, and only the owner can make it.
+
+**The parts.**
+
+| File | Does |
+|---|---|
+| `SolanaMessage.sol` | Rules 1 to 19. Reads a legacy or version 0 transaction from calldata: the size limit, the signature count, the header, the keys, the instructions, no lookups, no bytes left over. Finds the one Memo instruction by the 32 bytes of its program key, allows at most one ComputeBudget instruction of each of the four kinds, each in its exact form, and finds the owner among the signer keys. |
+| `SolanaSigChecker.sol` | Calls the parser, hashes the memo and the whole transaction, and checks the owner's signature over the message with `Ed25519.verify`: rule 20. |
+| `Ed25519.sol` | The signature check. See [The ed25519 check](#the-ed25519-check). |
+
+The parser reads the bytes once, from left to right, in the order section 6
+of the note fixes. The header of `SolanaMessage.sol` lists that order. It
+uses no assembly: every read is a checked calldata access behind the
+parser's own length check, so a mistake in a length check could not turn
+into a read past the end that returns zero bytes.
+
+**Memory.** `Ed25519.verify` works above the free memory pointer and promises
+to leave everything below it unchanged. `check` takes both hashes before the
+signature check and reads nothing from memory after it, so no result depends
+on what that check leaves behind. The one thing the checker has in memory is
+the five-word struct the parser returns. `test/sig/SolanaSigCheckerMemory.t.sol`
+puts that struct below, across, on and above the range the curve engine
+writes to and fails if a byte of it changes.
+
+**Gas.** `snapshots/sig-checker.json` holds the gas of one `check` for
+seventeen synthetic transactions, on Prague and on Osaka: 435,189 gas for a
+typical version 2 memo, 530,503 for the largest shape the page builds, and
+590,124 for the most expensive accepted transaction found, 606,352 at the
+Osaka price. Allow about 591,000 and 607,000: the gas test fails if a
+measured check is above those figures. Reading the transaction is 2 to 6
+percent of a check. The
+tables, the split and what the numbers leave out are in
+[docs/results/2026-12-08-sig-checker-gas.md](../../docs/results/2026-12-08-sig-checker-gas.md).
+
+`gas-baseline/sig-checker.json` holds the same figures as of 2026-12-08, and
+the gas test fails if a figure it measures is more than 5 percent above its
+baseline or has none. The snapshot moves with every change. The baseline
+moves only when someone edits it, in a commit that says why:
+
+```bash
+cp snapshots/sig-checker.json gas-baseline/sig-checker.json
+```
+
+**The bytecode scan.** `test/sig/SolanaSigCheckerBytecode.t.sol` reads the
+compiled code one instruction at a time and fails on SLOAD, SSTORE, CREATE,
+CREATE2, CALL, CALLCODE, DELEGATECALL, SELFDESTRUCT and on any opcode that is
+not one of the 36 the checker needs. Each STATICCALL must be directly
+preceded by `PUSH1 0x05` and the gas argument, with no JUMPDEST between, so
+its target is the modexp precompile on every path. A recorded run confirms
+it: six calls, all to address 5, and no storage access.
+
+**Not audited.** The results document lists what was tested and what is not
+done.
+
+#### The differential test
+
+```bash
+bash scripts/sig-fuzz.sh            # from the repository root: 10,000 cases
+bash scripts/sig-fuzz.sh 50000 7    # 50,000 cases of seed 7
+npm run sig:fuzz                    # the same as the first
+```
+
+`crates/sig-oracle` generates signed transactions from a seed: valid ones in
+every shape the checker allows, and changed copies of them under 29 kinds of
+change. For each it works out, from the bytes alone, what Solana's own code
+says (`agave-transaction-view` 10.1.0 and `solana-signature` 3.6.0) and what
+the checker's rules say, written a second time in Rust. It stops if those
+rules accept a case Solana rejects, or reject one Solana accepts without a
+rule of the note that explains it. Then `test_theWholeCorpus` runs the
+contract over every case and fails if the contract does not give exactly
+that answer.
+
+The corpus is written to `fuzz-corpus/`, which is git-ignored. The same
+count and seed always give the same file. The first 200 cases of the default
+seed, 20261208, are committed as `vectors/signed-tx-fuzz-sample.jsonl` and
+run with every `forge test`. Without `scripts/sig-fuzz.sh`, forge reports
+`test_theWholeCorpus` as skipped.
 
 ### The ed25519 check
 
@@ -315,18 +430,27 @@ not describe the new design.
 | `test/prototype/PrototypeAccount.t.sol` | `SodaAccount.execute`: the approved call is made from the account; a wrong nonce, a replay, a passed deadline, a block that is not final, a changed field, another chain, another account and a failed target call are all refused, and a refused call leaves the nonce unchanged. `SodaAccountFactory`: `accountAddress` equals the deployed address and follows the CREATE2 rule; it changes with the owner, the path and the light client. |
 | `test/prototype/PrototypeMerkle.t.sol` | `Merkle.verify` against a fixed four-leaf tree worked out with `cast keccak`: every leaf is accepted; a changed leaf, sibling or root is refused. Fuzz tests repeat this on random eight-leaf trees. |
 | `test/Toolchain.t.sol` | The tests run on a Prague EVM: three BLS12-381 precompiles answer. |
-| `test/CompilerSettings.t.sol` | Each contract was built with the settings `foundry.toml` means it to have: the prototype and its tests through the IR pipeline, `src/sig/` and its tests without it, and everything with solc 0.8.28, `prague`, 200 runs and no metadata. |
-| `test/sig/Ed25519.t.sol` | `Ed25519.verify` on every case of `vectors/ed25519/`: 176 signatures with the answer of Solana's own code next to each. The refused keys are exactly the list the vector script derives. What the curve code would accept without the refused-key check and without the check for the identity. Fuzz: a fresh signature is accepted, any one changed bit is rejected, random bytes are rejected without a revert. |
+| `test/CompilerSettings.t.sol` | Each contract was built with the settings `foundry.toml` means it to have: the prototype and its tests through the IR pipeline, `src/sig/` and its tests without it, and everything with solc 0.8.28, `prague`, 200 runs and no metadata. A test on the IR side deploys the signature checker from the build output and calls it through `ISignatureChecker`. |
+| `test/sig/Ed25519.t.sol` | `Ed25519.verify` on every case of `vectors/ed25519/`: 176 signatures with the answer of Solana's own code next to each. The refused keys are exactly the list the vector script derives. What the curve code would accept without the refused-key check and without the check for the identity. A key that is not on the curve is refused by the point decoding, and the decoding agrees with the curve equation for random `y`. Fuzz: a fresh signature is accepted, any one changed bit is rejected, random bytes are rejected without a revert. |
 | `test/sig/Ed25519Memory.t.sol` | The memory guarantee above, with the caller's memory ending below, inside and above the range the engine writes to, with a pointer that is not a multiple of 32 and with dirty memory above it; for valid signatures and for each kind of rejection; and as a fuzz test. Also the engine alone, to show what the guard is for. |
 | `test/sig/Sha512.t.sol` | The SHA-512 against `@noble/hashes` for every message length from 0 to 1,152 bytes and for 156 messages of one repeated byte, and against NIST for the three examples of FIPS 180-2 and 149 messages of its validation program (`vectors/sha512/`). |
 | `test/sig/Ed25519Gas.t.sol` | Measures the gas and the code size and writes `snapshots/ed25519.json`. |
+| `test/sig/SolanaSigChecker.t.sol` | `check` on every vector of `vectors/signed-tx.json`: 144 signed transactions, each with its two hashes or the exact four bytes of its error. The worked example of the note with the values the note prints. The memo hash against the approval ids of `vectors/approval.json`. Every strict prefix of three accepted transactions. Each of the 256 bits of the owner key, the Memo key and the ComputeBudget key, with the error a changed bit must give. Fuzz: bytes after the message, one changed bit, a changed bit in another signer's signature, and random bytes, which must give a named error and never a panic. |
+| `test/sig/SolanaMessage.t.sol` | The parser on every value of its small fields: every one-byte and two-byte form of a length in place of the data length of the worked example, 32,896 transactions; every value of each one-byte field; rule 13 for every key count from 1 to 127 with the offending index at each place of the list. |
+| `test/sig/SolanaSigCheckerMemory.t.sol` | The parser's data across the signature check: the struct the parser returns, a copy of the memo and the caller's other memory must be unchanged, and `check` must give the same result, with memory in sixty states. |
+| `test/sig/SolanaSigCheckerBytecode.t.sol` | The scan of the checker's bytecode, and a recorded run of the accounts it touches. |
+| `test/sig/SolanaSigCheckerCorpus.t.sol` | The differential test: the committed sample of 200 generated cases, and the large corpus when `scripts/sig-fuzz.sh` has made one. |
+| `test/sig/SolanaSigCheckerGas.t.sol` | Measures the gas of the whole check and the code size, writes `snapshots/sig-checker.json`, and fails if a figure is more than 5 percent above `gas-baseline/sig-checker.json`, or if a whole check is above the most the documents state: 591,000 gas on Prague and 607,000 on Osaka. |
 
-`test/sig/Ed25519Caller.sol` and `test/sig/Ed25519Probe.sol` are test code:
-the first is the smallest contract that calls the library, the second opens
-its inside to the tests. The signature checker itself is not written yet.
+`test/sig/Ed25519Caller.sol`, `test/sig/Ed25519Probe.sol` and
+`test/sig/SolanaSigCheckerProbe.sol` are test code: the first is the smallest
+contract that calls the ed25519 library, the second opens its inside to the
+tests, and the third is the checker with more ways in: the parser alone, the
+check without its signature rule, and the whole check from a frame whose
+memory was prepared.
 
 The test data is written by `scripts/vectors/` at the repository root, and
-`crates/sig-oracle` runs Solana's own signature check over it. See
+`crates/sig-oracle` runs Solana's own code over it. See
 [vectors/README.md](../../vectors/README.md).
 
 The account reads one function of the light client, `finalized(blockId)`. The

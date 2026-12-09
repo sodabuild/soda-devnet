@@ -49,7 +49,7 @@ pub fn solana_accepts(public_key: &[u8], r: &[u8], s: &[u8], message: &[u8]) -> 
 
 /// True if the key's y, its low 255 bits read least significant byte first,
 /// is p or more.
-fn y_is_not_reduced(public_key: &[u8]) -> bool {
+pub fn y_is_not_reduced(public_key: &[u8]) -> bool {
     let mut y: [u8; 32] = match public_key.try_into() {
         Ok(bytes) => bytes,
         Err(_) => return false,

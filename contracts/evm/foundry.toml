@@ -29,7 +29,15 @@ remappings = [
 ]
 # The tests read the shared test data, and test/CompilerSettings.t.sol reads
 # the build output to check the settings each contract was compiled with.
-fs_permissions = [{ access = "read", path = "../../vectors" }, { access = "read", path = "forge-out" }]
+# fuzz-corpus/ holds the generated corpus of the differential test. It is
+# git-ignored; scripts/sig-fuzz.sh writes it. gas-baseline/ holds the gas
+# figures the guard in test/sig/SolanaSigCheckerGas.t.sol compares with.
+fs_permissions = [
+    { access = "read", path = "../../vectors" },
+    { access = "read", path = "forge-out" },
+    { access = "read", path = "fuzz-corpus" },
+    { access = "read", path = "gas-baseline" },
+]
 
 # The prototype's compile.mjs writes to out/. Foundry gets its own folders so
 # neither build deletes or overwrites the other's files. Both are git-ignored.

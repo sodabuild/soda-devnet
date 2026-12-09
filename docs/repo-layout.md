@@ -18,16 +18,21 @@ contracts/evm/        the contracts on the destination chain
   lib/crypto-lib-pre-opt/  SmoothCryptoLib at an older commit, a git
                         submodule: its curve arithmetic                   exists
   src/account/          SodaAccount, SodaAccountFactory, ApprovalLib      planned
-  src/sig/              Ed25519, the signature check                      exists
-                        SolanaSigChecker, SolanaMessage                   planned
+  src/sig/              the signature checker: SolanaSigChecker, its
+                        parser SolanaMessage, and Ed25519                 exists
   src/lightclient/      AlpenglowLightClientV2                            planned
   src/verifier/         PublicationVerifier, FinalityOnlyVerifier         planned
   src/lib/              ShredMerkle, BLS helpers                          planned
-  src/interfaces/                                                         planned
+  src/interfaces/       interfaces both sides of the build may import:
+                        ISignatureChecker                                 exists
   test/*.t.sol          Foundry tests                                     exists
   test/sig/             Foundry tests of src/sig/                         exists
   test/prototype/       Foundry tests that pin the prototype              exists
   snapshots/            measured gas, written by the tests, committed     exists
+  gas-baseline/         the gas figures a test compares the measured gas
+                        with; edited by hand, committed                   exists
+  fuzz-corpus/          the generated corpus of the signature checker's
+                        differential test; git-ignored                    generated
   script/ abi/          deploy scripts, tracked build output              planned
   spikes/               throwaway experiments, for example ed25519 gas    planned
   AlpenglowSim.sol      the prototype contracts                           exists
@@ -35,7 +40,9 @@ contracts/evm/        the contracts on the destination chain
 crates/
   shred-inclusion/      the prover: builds inclusion proofs from a ledger exists
   sig-oracle/           Rust reference for the signature checker's tests:
-                        runs Solana's own code over the vectors           exists
+                        runs Solana's own code over the vectors, holds
+                        the checker's rules written a second time, and
+                        generates the corpus of the differential test     exists
 packages/
   sdk/                  approval builder, address prediction, encoders    planned
   cert-stream/          certificate stream client, validator-list reader  planned
@@ -47,8 +54,10 @@ infra/
   node-devnet/          our Solana devnet node and its plugin             planned
   compose/              Docker files for the services                     planned
 scripts/              alpenglow-local-node.sh, the local node             exists
+  sig-fuzz.sh           the differential test of the signature checker
+                        in one command                                    exists
   vectors/              the scripts that write vectors/, with their own
-                        package.json                                      exists
+                        package.json; lib/ holds what they share          exists
 docs/                 this page, the trust model, runbooks
   results/              measurements, one dated file each                 exists
 ```
@@ -57,7 +66,7 @@ docs/                 this page, the trust model, runbooks
 
 | Part | Folder |
 |---|---|
-| Signature checker | `contracts/evm/src/sig/`, `crates/sig-oracle/`, `scripts/vectors/` |
+| Signature checker | `contracts/evm/src/sig/`, `contracts/evm/src/interfaces/ISignatureChecker.sol`, `crates/sig-oracle/`, `scripts/vectors/`, `scripts/sig-fuzz.sh` |
 | SODA account and factory | `contracts/evm/src/account/` |
 | Light client, version 2 | `contracts/evm/src/lightclient/` |
 | Publication verifier | `contracts/evm/src/verifier/`, `contracts/evm/src/lib/` |
@@ -94,11 +103,20 @@ docs/                 this page, the trust model, runbooks
 - **Generated vectors are written by a script in `scripts/vectors/`,** and
   that script has a `--check` mode that CI runs. A file in `vectors/` is
   either written by such a script or recorded, and
-  [vectors/README.md](../vectors/README.md) says which.
+  [vectors/README.md](../vectors/README.md) says which. One file is written
+  by `crates/sig-oracle` in place of a script: the sample of the signature
+  checker's fuzz corpus, whose expected results need Solana's own crates.
+  That tool has a check mode too, and CI runs it.
+- **A large generated corpus is not committed.** `scripts/sig-fuzz.sh` writes
+  the corpus of the differential test to `contracts/evm/fuzz-corpus/`, which
+  is git-ignored. The generator, its seed and a small sample are committed,
+  so anyone can write the same corpus again.
 - **Build output is not committed,** with two exceptions: `contracts/evm/abi/`
   holds the ABI files other parts import, written by the build, and
   `contracts/evm/snapshots/` holds the gas the tests measured, so that a
-  change shows up as a diff. Foundry writes
+  change shows up as a diff. `contracts/evm/gas-baseline/` is not build
+  output: no tool writes it. It holds the figures a rise is measured
+  against, and changes only in a commit that says why. Foundry writes
   to `contracts/evm/forge-out/` and `forge-cache/`; the prototype's
   `compile.mjs` writes to `contracts/evm/out/`. All three are git-ignored.
 - **Package manager.** The prototype uses npm with one lock file per folder,

@@ -25,6 +25,13 @@ pub fn hex(case: &Value, field: &str) -> Result<Vec<u8>, String> {
     unhex(text).map_err(|e| format!("`{field}`: {e}"))
 }
 
+/// A text field.
+pub fn string<'a>(case: &'a Value, field: &str) -> Result<&'a str, String> {
+    case[field]
+        .as_str()
+        .ok_or_else(|| format!("`{field}` is not a string"))
+}
+
 /// A boolean field.
 pub fn boolean(case: &Value, field: &str) -> Result<bool, String> {
     case[field]

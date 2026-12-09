@@ -311,6 +311,61 @@ contract Ed25519Test is Ed25519Vectors {
         }
     }
 
+    /// Condition 1 of the rule: a key whose y has no x on the curve is
+    /// rejected, by `_recoverX`. The key is the off-curve value Solana's own
+    /// test uses. Its form is fine, so only the curve equation rejects it.
+    ///
+    /// The vector tests do not pin this. Their signatures for such a key do
+    /// not hold, so the comparison at the end rejects them whatever
+    /// `_recoverX` says.
+    function test_rejectsAKeyThatIsNotOnTheCurve() public view {
+        Sig memory c = _named("strict-rules.json", "cases", "count", "key-not-on-curve");
+        (bool ok, uint256 y, uint256 sign) = probe.decodePoint(c.publicKey);
+        assertTrue(ok, "the form of the key is accepted: y is below p and not of a small-order point");
+        (ok,) = probe.recoverX(y, sign);
+        assertFalse(ok, "no point of the curve has this y");
+        assertFalse(_verify(c), c.name);
+    }
+
+    /// `_recoverX` says a y is on the curve exactly when the curve equation
+    /// has a solution, and then gives the x with the wanted sign bit.
+    ///
+    /// The test decides it another way than the library: x^2 = u / v has a
+    /// solution exactly when u * v is a square, and u * v is a square exactly
+    /// when (u * v)^((p - 1) / 2) is 1. The power is taken with `mulmod` in a
+    /// loop here, not with the modexp precompile the library calls.
+    function testFuzz_recoverXAgreesWithTheCurveEquation(uint256 y, bool signBit) public view {
+        (uint256 p,,,,) = probe.constants();
+        uint256 d = 0x52036cee2b6ffe738cc740797779e89800700a4d4141d8ab75eb4dca135978a3;
+        // 0, 1 and p - 1 belong to small-order points: `_decodePoint` rejects
+        // them before `_recoverX` is called.
+        y = bound(y, 2, p - 2);
+        uint256 sign = signBit ? 1 : 0;
+        uint256 yy = mulmod(y, y, p);
+        uint256 u = addmod(yy, p - 1, p);
+        uint256 v = addmod(mulmod(d, yy, p), 1, p);
+        assertTrue(u != 0 && v != 0, "u and v are not zero for these y");
+
+        // (u * v)^((p - 1) / 2), square and multiply from the top bit.
+        uint256 uv = mulmod(u, v, p);
+        uint256 exponent = (p - 1) / 2;
+        uint256 power = 1;
+        for (uint256 bit = 255; bit > 0; bit--) {
+            power = mulmod(power, power, p);
+            if ((exponent >> (bit - 1)) & 1 == 1) power = mulmod(power, uv, p);
+        }
+        assertTrue(power == 1 || power == p - 1, "Euler's criterion gives 1 or -1");
+        bool onCurve = power == 1;
+
+        (bool ok, uint256 x) = probe.recoverX(y, sign);
+        assertEq(ok, onCurve, "on the curve exactly when the equation has a solution");
+        if (ok) {
+            assertLt(x, p);
+            assertEq(x & 1, sign, "the sign bit");
+            assertEq(mulmod(v, mulmod(x, x, p), p), u, "v x^2 = u");
+        }
+    }
+
     // --------------------------------------------------------------- fuzz
 
     /// A signature made by forge's own ed25519 signer, for a random key and
