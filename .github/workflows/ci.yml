@@ -29,6 +29,31 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm run compile
 
+  # The Foundry project: the tests that pin the prototype, and every new
+  # contract under contracts/evm/src/.
+  contracts:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: contracts/evm
+    env:
+      # More fuzz runs, and a compiler warning fails the build. The compiler
+      # settings are the same as the default profile. See foundry.toml.
+      FOUNDRY_PROFILE: ci
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # forge-std is a git submodule at contracts/evm/lib/forge-std.
+          submodules: recursive
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          # Keep this equal to the version in contracts/evm/README.md.
+          version: v1.10.0
+      - run: forge --version
+      - run: forge fmt --check
+      - run: forge build
+      - run: forge test -vvv
+
   web:
     runs-on: ubuntu-latest
     defaults:

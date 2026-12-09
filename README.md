@@ -37,7 +37,9 @@ apps/web/                 Next.js app, the /alpenglow page and /api/alpenglow/*
   lib/alpenglow/          server logic, validator set, destination chains, deployments
   scripts/                alpenglow-deploy.ts (one-time deploy for the devnet mode)
 contracts/evm/            AlpenglowSim.sol: light clients, SODA account + factory, ShredInclusion
-  test/                   regression tests against a local Alpenglow node
+  foundry.toml            Foundry project for new contracts and the *.t.sol tests
+  lib/forge-std/          Foundry's test library (git submodule)
+  test/                   *.t.sol: Foundry tests; *.mjs: regression tests against a local Alpenglow node
 crates/shred-inclusion/   Rust tool that builds shred inclusion proofs from the node's ledger
 scripts/                  alpenglow-local-node.sh (starts the local Alpenglow node)
 spec/                     interface notes the testnet parts are built against
@@ -169,3 +171,6 @@ deployed there and the relayer holds tBNB.
 See [contracts/evm/README.md](contracts/evm/README.md) for the four tests
 (certificate checks, tampered certificates, shred inclusion off-chain and
 on-chain) and the inclusion tool.
+
+The same page covers the Foundry tests (`forge test` in `contracts/evm/`).
+They need no node and no key, and CI runs them.

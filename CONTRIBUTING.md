@@ -59,8 +59,9 @@ all read the same files. Do not keep a private copy of a vector in a package.
 
 **Say when a change moves account addresses.** An account's address depends on
 the account code, the signature checker, the approval format and the compiler
-settings. If your change touches any of them, say so in the pull request and
-add the `address-change` label. After SDK version 1 is released, such a change
+settings. The compiler settings are the lines marked `ADDRESS` in
+`contracts/evm/foundry.toml`. If your change touches any of them, say so in
+the pull request and add the `address-change` label. After SDK version 1 is released, such a change
 needs both maintainers to agree in writing.
 
 **Test before you deploy.** A deployed contract cannot be fixed. Fuzz and
@@ -79,13 +80,26 @@ or adds a trusted key, say so in the pull request and in the docs.
 These are the checks CI runs today:
 
 ```bash
+# The prototype contracts still compile.
 npm --prefix contracts/evm ci && npm --prefix contracts/evm run compile
+
+# The Foundry project: formatting, build, tests.
+git submodule update --init --recursive
+(cd contracts/evm && forge fmt --check && FOUNDRY_PROFILE=ci forge build && FOUNDRY_PROFILE=ci forge test)
+
+# The web app type-checks.
 npm --prefix apps/web ci && (cd apps/web && npx tsc --noEmit)
 ```
 
-The tests in `contracts/evm/test/` need a local Alpenglow node and a funded
-testnet key, so CI does not run them. See
-[contracts/evm/README.md](contracts/evm/README.md).
+The Foundry checks need Foundry v1.10.0, the version CI installs. Run
+`forge fmt` in `contracts/evm/` to fix formatting. The `ci` profile runs more
+fuzz cases and fails the build on a compiler warning. Plain `forge test` is
+faster while you work.
+
+The Foundry tests are the `*.t.sol` files in `contracts/evm/test/`. They need
+no node, no key and no network. The `*.mjs` scripts in the same folder need a
+local Alpenglow node and a funded testnet key, so CI does not run them. See
+[contracts/evm/README.md](contracts/evm/README.md) for both.
 
 New parts add their own CI job in the same pull request that adds their first
 test.

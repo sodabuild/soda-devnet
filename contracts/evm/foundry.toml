@@ -1,0 +1,62 @@
+# Foundry project for the SODA testnet contracts.
+#
+# The compiler settings below decide the bytecode of every contract, and so
+# the address of every SODA account. Changing any line marked ADDRESS moves
+# all account addresses. Follow the "address change" rule in CONTRIBUTING.md.
+# The reasons for each value are in README.md, "Compiler settings".
+
+[profile.default]
+# New contracts go in src/, Foundry tests in test/ as *.t.sol, deploy scripts
+# in script/. The prototype, AlpenglowSim.sol, stays in this folder and is
+# imported by the tests that pin its behaviour.
+src = "src"
+test = "test"
+script = "script"
+libs = ["lib"]
+remappings = ["forge-std/=lib/forge-std/src/"]
+auto_detect_remappings = false
+
+# The prototype's compile.mjs writes to out/. Foundry gets its own folders so
+# neither build deletes or overwrites the other's files. Both are git-ignored.
+out = "forge-out"
+cache_path = "forge-cache"
+test_failures_file = "forge-cache/test-failures"
+
+# ADDRESS: one exact compiler. No range, no auto-detection.
+solc = "0.8.28"
+auto_detect_solc = false
+
+# ADDRESS: Prague. The light client calls the BLS12-381 precompiles
+# (EIP-2537), which exist from Prague on. This is also the EVM the tests run.
+evm_version = "prague"
+
+# ADDRESS: optimizer on, 200 runs, through the IR pipeline.
+optimizer = true
+optimizer_runs = 200
+via_ir = true
+
+# ADDRESS: no metadata is appended to the bytecode. With the default, a
+# changed comment or file path changes the bytecode and moves every account.
+bytecode_hash = "none"
+cbor_metadata = false
+
+[profile.default.fuzz]
+runs = 256
+
+# The profile CI uses (FOUNDRY_PROFILE=ci). It inherits every compiler setting
+# above and must never override one. It differs in two ways: a compiler
+# warning fails the build, and fuzz tests run more cases. `deny` is not in the
+# default profile because forge 1.10.0 stops writing its build cache when it
+# is set, so every local build would start from nothing.
+[profile.ci]
+deny = "warnings"
+
+[profile.ci.fuzz]
+runs = 2048
+
+[fmt]
+line_length = 120
+tab_width = 4
+bracket_spacing = false
+# The prototype is not reformatted. It is deleted when its parts are replaced.
+ignore = ["AlpenglowSim.sol"]
