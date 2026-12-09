@@ -1,0 +1,55 @@
+{
+  "source": "Recorded on 2026-12-08 during the ed25519 library comparison (docs/results/2026-12-08-ed25519-gas.md). gen-ed25519.mjs does not build these five signatures. It checks each one against the strict rule and copies it into vectors/ed25519/edge-cases.json. Do not edit them by hand.",
+  "cases": [
+    {
+      "name": "recorded-mixed-order-key-1-valid",
+      "why": "A signature by a key of mixed order. The exact equation holds. Accept.",
+      "keyHasMixedOrder": true,
+      "publicKey": "0x488899bb656cbb9e799faed9c3787a99c7a89bf1a5cd28fd0de1f7a43ce5fd7c",
+      "r": "0xf28098df196824e2be57ecc1cf319a8521e4199151604d113e9c141d25c49968",
+      "s": "0xff3c3691e8fb4e852ec93555500096fcb516f3440542c702540db470792f5d05",
+      "message": "0x534f4441206564323535313920766563746f72733a207265636f72646564206361736520312c20747279203538",
+      "solanaAccepts": true
+    },
+    {
+      "name": "recorded-mixed-order-key-1-rejected-1",
+      "why": "A signature by a key of mixed order. The exact equation does not hold. Reject.",
+      "keyHasMixedOrder": true,
+      "publicKey": "0x488899bb656cbb9e799faed9c3787a99c7a89bf1a5cd28fd0de1f7a43ce5fd7c",
+      "r": "0x9c8e8ea5b1ab45db04191154a234598f5dc1fa950fc2107073d9dc627486ecdc",
+      "s": "0xb4fac2f0fbb034aec845f761fd853b78c121a277d7d8bef680451bd3f54cab05",
+      "message": "0x534f4441206564323535313920766563746f72733a207265636f72646564206361736520322c20747279203234",
+      "solanaAccepts": false
+    },
+    {
+      "name": "recorded-mixed-order-key-1-rejected-2",
+      "why": "A signature by a key of mixed order. The exact equation does not hold. Reject.",
+      "keyHasMixedOrder": true,
+      "publicKey": "0x488899bb656cbb9e799faed9c3787a99c7a89bf1a5cd28fd0de1f7a43ce5fd7c",
+      "r": "0x9c8e8ea5b1ab45db04191154a234598f5dc1fa950fc2107073d9dc627486ecdc",
+      "s": "0xfa64e39d49169249d955a93d994b96bd30b381e0ddfbbdd7b07774e17ffea605",
+      "message": "0x534f4441206564323535313920766563746f72733a207265636f72646564206361736520322c2074727920323136",
+      "solanaAccepts": false
+    },
+    {
+      "name": "recorded-mixed-order-key-2-valid",
+      "why": "A signature by a key of mixed order. The exact equation holds. Accept.",
+      "keyHasMixedOrder": true,
+      "publicKey": "0x9b74ced16c43f3c8fa3763df2327a9ff1dd652c2978d4e39a92c78c0419d191d",
+      "r": "0x8bc414a90a799ae322a13b69c11b92a8d3cbb7ed8728a2ae48c1b85576c7ae6e",
+      "s": "0xe3c9044e10333659e3e50a5048e1541c69fda37aea08cf6b518451fe5274ed0c",
+      "message": "0x534f4441206564323535313920766563746f72733a207265636f72646564206361736520332c2074727920333930",
+      "solanaAccepts": true
+    },
+    {
+      "name": "recorded-refused-key-rejected",
+      "why": "The key is the base point B, one of the fourteen keys the verifier refuses. The exact equation does not hold. Reject.",
+      "keyHasMixedOrder": false,
+      "publicKey": "0x5866666666666666666666666666666666666666666666666666666666666666",
+      "r": "0x75fe0c8dab7a333ad3619b50b624f23386b06a2cab6b984ee6f5d69e45ba5079",
+      "s": "0xc205010000000000000000000000000000000000000000000000000000000000",
+      "message": "0x534f4441206564323535313920766563746f72733a207265636f72646564206361736520342c20747279203331",
+      "solanaAccepts": false
+    }
+  ]
+}

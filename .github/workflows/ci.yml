@@ -43,7 +43,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          # forge-std is a git submodule at contracts/evm/lib/forge-std.
+          # The libraries are git submodules under contracts/evm/lib/:
+          # forge-std, and the two SmoothCryptoLib commits the signature
+          # checker is built on.
           submodules: recursive
       - uses: foundry-rs/foundry-toolchain@v1
         with:
@@ -53,6 +55,43 @@ jobs:
       - run: forge fmt --check
       - run: forge build
       - run: forge test -vvv
+      # The tests rewrite snapshots/ed25519.json with the gas they measured.
+      # A difference from the committed file means the gas or the code size
+      # of the signature check changed: commit the new file and say why.
+      - run: git diff --exit-code -- snapshots
+
+  # The generated test data in vectors/ is what its scripts write, and every
+  # recorded SHA-512 digest is what the reference library computes.
+  vectors:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: scripts/vectors
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: scripts/vectors/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run check
+
+  # Solana's own signature check over the ed25519 vectors: every expected
+  # result in the files must be what solana-signature answers.
+  sig-oracle:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: crates/sig-oracle
+    steps:
+      - uses: actions/checkout@v4
+      # Keep this equal to the channel in crates/sig-oracle/rust-toolchain.toml.
+      - run: rustup toolchain install 1.97.1 --profile minimal --component rustfmt
+      - run: cargo --version
+      - run: cargo fmt --check
+      - run: cargo test --locked
+      - run: cargo run --release --locked -- ed25519 ../../vectors/ed25519
 
   web:
     runs-on: ubuntu-latest

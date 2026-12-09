@@ -60,7 +60,9 @@ all read the same files. Do not keep a private copy of a vector in a package.
 **Say when a change moves account addresses.** An account's address depends on
 the account code, the signature checker, the approval format and the compiler
 settings. The compiler settings are the lines marked `ADDRESS` in
-`contracts/evm/foundry.toml`. If your change touches any of them, say so in
+`contracts/evm/foundry.toml`. The signature checker's code is everything
+under `contracts/evm/src/sig/` and the two library commits it imports, pinned
+in `contracts/evm/foundry.lock`. If your change touches any of them, say so in
 the pull request and add the `address-change` label. After SDK version 1 is released, such a change
 needs both maintainers to agree in writing.
 
@@ -83,16 +85,27 @@ These are the checks CI runs today:
 # The prototype contracts still compile.
 npm --prefix contracts/evm ci && npm --prefix contracts/evm run compile
 
-# The Foundry project: formatting, build, tests.
+# The Foundry project: formatting, build, tests. The tests rewrite
+# contracts/evm/snapshots/; the last command fails if the measured gas is not
+# the committed gas.
 git submodule update --init --recursive
-(cd contracts/evm && forge fmt --check && FOUNDRY_PROFILE=ci forge build && FOUNDRY_PROFILE=ci forge test)
+(cd contracts/evm && forge fmt --check && FOUNDRY_PROFILE=ci forge build && FOUNDRY_PROFILE=ci forge test \
+  && git diff --exit-code -- snapshots)
+
+# The generated files in vectors/ are what their scripts write.
+npm --prefix scripts/vectors ci && npm --prefix scripts/vectors run check
+
+# Solana's own signature check agrees with the ed25519 vectors.
+(cd crates/sig-oracle && cargo fmt --check && cargo test --locked \
+  && cargo run --release --locked -- ed25519 ../../vectors/ed25519)
 
 # The web app type-checks.
 npm --prefix apps/web ci && (cd apps/web && npx tsc --noEmit)
 ```
 
-The Foundry checks need Foundry v1.10.0, the version CI installs. Run
-`forge fmt` in `contracts/evm/` to fix formatting. The `ci` profile runs more
+The Foundry checks need Foundry v1.10.0, the version CI installs. The Rust
+check uses the toolchain named in `crates/sig-oracle/rust-toolchain.toml`.
+Run `forge fmt` in `contracts/evm/` to fix formatting. The `ci` profile runs more
 fuzz cases and fails the build on a compiler warning. Plain `forge test` is
 faster while you work.
 

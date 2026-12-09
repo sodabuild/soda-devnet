@@ -1,0 +1,412 @@
+{
+  "description": "Signatures aimed at the special cases of a verifier's curve arithmetic. `cases`: the verifier must answer `solanaAccepts`. The cases marked `recorded` come from scripts/vectors/ed25519-recorded.json and are not built by the script. `refused`: valid signatures by four of the fourteen keys the verifier refuses; Solana accepts them and the verifier does not. `keysWithDegenerateTable` is the list of the fourteen.",
+  "rule": "solana-ed25519 0.2.4, src/ed_sigs/verification_key.rs, verify_dalek (lines 391 to 428)",
+  "generatedBy": "scripts/vectors/gen-ed25519.mjs",
+  "keysWithDegenerateTable": [
+    "0x5866666666666666666666666666666666666666666666666666666666666666",
+    "0x58666666666666666666666666666666666666666666666666666666666666e6",
+    "0xc9a3f86aae465f0e56513864510f3997561fa2c9e85ea21dc2292309f3cd6022",
+    "0xd4b4f5784868c3020403246717ec169ff79e26608ea126a1ab69ee77d1b16712",
+    "0xac1999070321b2c6309cc8e31aa89a8b3baa75b5f8febf47855555a3e744bcf0",
+    "0xac1999070321b2c6309cc8e31aa89a8b3baa75b5f8febf47855555a3e744bc70",
+    "0xcb4269bd5ec3fbfb90bd3d1a992a667eb6976a8b72c0006df95ffd03a12cdfb5",
+    "0xa57766449a934461866051263c8785663857640e5a32d702f21e085bc31a0283",
+    "0xa57766449a934461866051263c8785663857640e5a32d702f21e085bc31a0203",
+    "0x1647882d2be18721a0953ecee003dc765fbd1b0bf0a5370ba29a1599c952cf56",
+    "0x9599999999999999999999999999999999999999999999999999999999999999",
+    "0x41e666f8fcde4d39cf63371ce5576574c4558a4a070140b87aaaaa5c18bb430f",
+    "0x41e666f8fcde4d39cf63371ce5576574c4558a4a070140b87aaaaa5c18bb438f",
+    "0x22bd9642a13c04046f42c2e566d59981496895748d3fff9206a002fc5ed3204a"
+  ],
+  "count": 34,
+  "cases": [
+    {
+      "name": "sum-meets-equal-entry-given-minus-a-even-digit",
+      "why": "A valid signature by the key [-6]B. A multiplication that is given -A meets the table entry it is about to add at digit position 124. Accept.",
+      "publicKey": "0xf47e49f9d07ad2c1606b4d94067c41f9777d4ffda709b71da1d88628fce34d05",
+      "r": "0x24359d6cfb0770e43c9826c585b0f7671886b73ca0099432902416cf27519c1f",
+      "s": "0x7961b14886d5d6fbcaf14f12f974d58bb5db0fc5d92fa614033d2d541947290a",
+      "message": "0x534f4441206564323535313920676173207370696b653a2073756d206d6565747320657175616c20656e7472792c20676976656e202d412c2074727920333037",
+      "solanaAccepts": true,
+      "verifierAccepts": true
+    },
+    {
+      "name": "sum-meets-equal-entry-given-minus-a-odd-digit",
+      "why": "A valid signature by the key [-6]B. A multiplication that is given -A meets the table entry it is about to add at digit position 123. Accept.",
+      "publicKey": "0xf47e49f9d07ad2c1606b4d94067c41f9777d4ffda709b71da1d88628fce34d05",
+      "r": "0x2cced895840e3b6d473da1ffd5639a5b85506bc348eec3d1e8df31eef6f889e9",
+      "s": "0xad99d20616323729115d85695de7db3529819e49c2b0c268be4aee2bcf04bc02",
+      "message": "0x534f4441206564323535313920676173207370696b653a2073756d206d6565747320657175616c20656e7472792c20676976656e202d412c2074727920343937",
+      "solanaAccepts": true,
+      "verifierAccepts": true
+    },
+    {
+      "name": "sum-meets-opposite-entry-given-minus-a-even-digit",
+      "why": "A valid signature by the key [6]B. A multiplication that is given -A meets the opposite of the table entry it is about to add at digit position 124. Accept.",
+      "publicKey": "0xf47e49f9d07ad2c1606b4d94067c41f9777d4ffda709b71da1d88628fce34d85",
+      "r": "0xd9045c0ee5c891361c4927d934e591e4eca8dd69b14583f89a6460b30036c2e2",
+      "s": "0x5ed1e3f63b6f8fd1386b7674f68a613ae0be6c5da6d4242aa1319ac195d9f706",
+      "message": "0x534f4441206564323535313920676173207370696b653a2073756d206d65657473206f70706f7369746520656e7472792c20676976656e202d412c20747279203731",
+      "solanaAccepts": true,
+      "verifierAccepts": true
+    },
+    {
+      "name": "sum-meets-opposite-entry-given-minus-a-odd-digit",
+      "why": "A valid signature by the key [6]B. A multiplication that is given -A meets the opposite of the table entry it is about to add at digit position 123. Accept.",
+      "publicKey": "0xf47e49f9d07ad2c1606b4d94067c41f9777d4ffda709b71da1d88628fce34d85",
+      "r": "0xd54d133c122e71deb3c4bb2c1ffe2f316a482d6236e1a91e9f7466c62bd74f9a",
+      "s": "0x1688db4c50e8a6a38a4fa129f2871cdb73d43f56e7c5038416e21e871768b904",
+      "message": "0x534f4441206564323535313920676173207370696b653a2073756d206d65657473206f70706f7369746520656e7472792c20676976656e202d412c2074727920323134",
+      "solanaAccepts": true,
+      "verifierAccepts": true
+    },
+    {
+      "name": "recorded-mixed-order-key-1-valid",
+      "why": "A signature by a key of mixed order. The exact equation holds. Accept.",
+      "publicKey": "0x488899bb656cbb9e799faed9c3787a99c7a89bf1a5cd28fd0de1f7a43ce5fd7c",
+      "r": "0xf28098df196824e2be57ecc1cf319a8521e4199151604d113e9c141d25c49968",
+      "s": "0xff3c3691e8fb4e852ec93555500096fcb516f3440542c702540db470792f5d05",
+      "message": "0x534f4441206564323535313920766563746f72733a207265636f72646564206361736520312c20747279203538",
+      "solanaAccepts": true,
+      "verifierAccepts": true,
+      "recorded": true
+    },
+    {
+      "name": "recorded-mixed-order-key-1-rejected-1",
+      "why": "A signature by a key of mixed order. The exact equation does not hold. Reject.",
+      "publicKey": "0x488899bb656cbb9e799faed9c3787a99c7a89bf1a5cd28fd0de1f7a43ce5fd7c",
+      "r": "0x9c8e8ea5b1ab45db04191154a234598f5dc1fa950fc2107073d9dc627486ecdc",
+      "s": "0xb4fac2f0fbb034aec845f761fd853b78c121a277d7d8bef680451bd3f54cab05",
+      "message": "0x534f4441206564323535313920766563746f72733a207265636f72646564206361736520322c20747279203234",
+      "solanaAccepts": false,
+      "verifierAccepts": false,
+      "recorded": true
+    },
+    {
+      "name": "recorded-mixed-order-key-1-rejected-2",
+      "why": "A signature by a key of mixed order. The exact equation does not hold. Reject.",
+      "publicKey": "0x488899bb656cbb9e799faed9c3787a99c7a89bf1a5cd28fd0de1f7a43ce5fd7c",
+      "r": "0x9c8e8ea5b1ab45db04191154a234598f5dc1fa950fc2107073d9dc627486ecdc",
+      "s": "0xfa64e39d49169249d955a93d994b96bd30b381e0ddfbbdd7b07774e17ffea605",
+      "message": "0x534f4441206564323535313920766563746f72733a207265636f72646564206361736520322c2074727920323136",
+      "solanaAccepts": false,
+      "verifierAccepts": false,
+      "recorded": true
+    },
+    {
+      "name": "recorded-mixed-order-key-2-valid",
+      "why": "A signature by a key of mixed order. The exact equation holds. Accept.",
+      "publicKey": "0x9b74ced16c43f3c8fa3763df2327a9ff1dd652c2978d4e39a92c78c0419d191d",
+      "r": "0x8bc414a90a799ae322a13b69c11b92a8d3cbb7ed8728a2ae48c1b85576c7ae6e",
+      "s": "0xe3c9044e10333659e3e50a5048e1541c69fda37aea08cf6b518451fe5274ed0c",
+      "message": "0x534f4441206564323535313920766563746f72733a207265636f72646564206361736520332c2074727920333930",
+      "solanaAccepts": true,
+      "verifierAccepts": true,
+      "recorded": true
+    },
+    {
+      "name": "recorded-refused-key-rejected",
+      "why": "The key is the base point B, one of the fourteen keys the verifier refuses. The exact equation does not hold. Reject.",
+      "publicKey": "0x5866666666666666666666666666666666666666666666666666666666666666",
+      "r": "0x75fe0c8dab7a333ad3619b50b624f23386b06a2cab6b984ee6f5d69e45ba5079",
+      "s": "0xc205010000000000000000000000000000000000000000000000000000000000",
+      "message": "0x534f4441206564323535313920766563746f72733a207265636f72646564206361736520342c20747279203331",
+      "solanaAccepts": false,
+      "verifierAccepts": false,
+      "recorded": true
+    },
+    {
+      "name": "mixed-order-2-key-valid",
+      "why": "The key is [a]B plus a point of order 2, and 2 divides h, so the exact equation holds. Accept.",
+      "publicKey": "0xe64694e29295ba83c5429983b9f141c3cc8e6eca8d913081a8316101375731aa",
+      "r": "0x096bf7e52492864008b79ec5ce0b6f190b20589e0f160b5f53945b3b492541e7",
+      "s": "0x68611ec54392e03aed6cc28a7c210c546380a3c23c64226644ae3a75d97e4105",
+      "message": "0x534f4441206564323535313920676173207370696b653a206b6579207769746820612070617274206f66206f7264657220322c207472792030",
+      "solanaAccepts": true,
+      "verifierAccepts": true
+    },
+    {
+      "name": "mixed-order-2-key-rejected",
+      "why": "The same key, and 2 does not divide h. The exact equation does not hold. Reject.",
+      "publicKey": "0xe64694e29295ba83c5429983b9f141c3cc8e6eca8d913081a8316101375731aa",
+      "r": "0x096bf7e52492864008b79ec5ce0b6f190b20589e0f160b5f53945b3b492541e7",
+      "s": "0x47c519cd832d8f808b3b5a4d070bb0dc8d01426800f0bd2eae492f6cf2322101",
+      "message": "0x534f4441206564323535313920676173207370696b653a206b6579207769746820612070617274206f66206f7264657220322c207472792032",
+      "solanaAccepts": false,
+      "verifierAccepts": false
+    },
+    {
+      "name": "mixed-order-4-key-rejected",
+      "why": "The same key, and 4 does not divide h. The exact equation does not hold. Reject.",
+      "publicKey": "0x545abf661e0fa27d189f25d6f2a51200c01d911f83f8e9564ce8c73ba0dece98",
+      "r": "0xa3d64ed27249299f9f36ea1bf573ff6597230e9a4372d2562d7c97a481f8c382",
+      "s": "0x8fda8de8b26fa3d19463a05a7e1f9d428544c5ec190e096c5bd95b1b9dfb4c00",
+      "message": "0x534f4441206564323535313920676173207370696b653a206b6579207769746820612070617274206f66206f7264657220342c207472792030",
+      "solanaAccepts": false,
+      "verifierAccepts": false
+    },
+    {
+      "name": "mixed-order-4-key-valid",
+      "why": "The key is [a]B plus a point of order 4, and 4 divides h, so the exact equation holds. Accept.",
+      "publicKey": "0x545abf661e0fa27d189f25d6f2a51200c01d911f83f8e9564ce8c73ba0dece98",
+      "r": "0xa3d64ed27249299f9f36ea1bf573ff6597230e9a4372d2562d7c97a481f8c382",
+      "s": "0x9e1ff2dadbfe455b31c332145a9e5c0e2fcdadbdd85b91e1a17377ce15c81d01",
+      "message": "0x534f4441206564323535313920676173207370696b653a206b6579207769746820612070617274206f66206f7264657220342c207472792033",
+      "solanaAccepts": true,
+      "verifierAccepts": true
+    },
+    {
+      "name": "mixed-order-key-and-r-h-is-1-mod-8",
+      "why": "The key is [a]B plus a point T of order 8, h = 1 mod 8, and R = [r]B - [1]T. The exact equation holds. Accept.",
+      "publicKey": "0x1b66983241a0160259ea6a2abd6e8869a31b93c4383465ca605f4d3e464704fb",
+      "r": "0x52ff977cb52fe49070cb378668d3e45193336e0b8a4a0c84936c93eff82f0300",
+      "s": "0xa80dabf2e2c0ad0408010bbb9f3a4790b03a0bc50b6f7cb2096430d9387dd70b",
+      "message": "0x534f4441206564323535313920676173207370696b653a206b657920616e642052206f66206d69786564206f726465722c2068203d2031206d6f6420382c20747279203333",
+      "solanaAccepts": true,
+      "verifierAccepts": true
+    },
+    {
+      "name": "mixed-order-key-and-r-h-is-2-mod-8",
+      "why": "The key is [a]B plus a point T of order 8, h = 2 mod 8, and R = [r]B - [2]T. The exact equation holds. Accept.",
+      "publicKey": "0x1b66983241a0160259ea6a2abd6e8869a31b93c4383465ca605f4d3e464704fb",
+      "r": "0xad2c54052e623a74280db47f1e6cc62da58cd7d818f88a91a112e61bb8ee15dd",
+      "s": "0xc796bd4e7c7c330d9b6ba0ce63fe19a8ef0004596b4dff8d299ae6edec6d4e0b",
+      "message": "0x534f4441206564323535313920676173207370696b653a206b657920616e642052206f66206d69786564206f726465722c2068203d2032206d6f6420382c207472792034",
+      "solanaAccepts": true,
+      "verifierAccepts": true
+    },
+    {
+      "name": "mixed-order-key-and-r-h-is-3-mod-8",
+      "why": "The key is [a]B plus a point T of order 8, h = 3 mod 8, and R = [r]B - [3]T. The exact equation holds. Accept.",
+      "publicKey": "0x1b66983241a0160259ea6a2abd6e8869a31b93c4383465ca605f4d3e464704fb",
+      "r": "0xa26372975268ffe92325f5c73c93a24dcf83dc374ef9b02918aaf2062cb24f98",
+      "s": "0xe049f404ab02cdab0a14efbbc77d7d9508d53cf9b61783c4b749eb2f6b80bc06",
+      "message": "0x534f4441206564323535313920676173207370696b653a206b657920616e642052206f66206d69786564206f726465722c2068203d2033206d6f6420382c20747279203238",
+      "solanaAccepts": true,
+      "verifierAccepts": true
+    },
+    {
+      "name": "mixed-order-key-and-r-h-is-4-mod-8",
+      "why": "The key is [a]B plus a point T of order 8, h = 4 mod 8, and R = [r]B - [4]T. The exact equation holds. Accept.",
+      "publicKey": "0x1b66983241a0160259ea6a2abd6e8869a31b93c4383465ca605f4d3e464704fb",
+      "r": "0x52061fa5c08de3f02dd660cf7758342f6a110abcd4108b1100ee3ce174f1a4b9",
+      "s": "0x36ff4591b340556db85c4eac7a8c2641be8989d88a03ecf4ea566d0a0014190b",
+      "message": "0x534f4441206564323535313920676173207370696b653a206b657920616e642052206f66206d69786564206f726465722c2068203d2034206d6f6420382c207472792031",
+      "solanaAccepts": true,
+      "verifierAccepts": true
+    },
+    {
+      "name": "mixed-order-key-and-r-h-is-5-mod-8",
+      "why": "The key is [a]B plus a point T of order 8, h = 5 mod 8, and R = [r]B - [5]T. The exact equation holds. Accept.",
+      "publicKey": "0x1b66983241a0160259ea6a2abd6e8869a31b93c4383465ca605f4d3e464704fb",
+      "r": "0x9b0068834ad01b6f8f34c879972c1bae6ccc91f475b5f37b6c936c1007d0fcff",
+      "s": "0x655d21a16fac879e6e192c76db364cce3d23ab0a41a529c137507fc52c2ac601",
+      "message": "0x534f4441206564323535313920676173207370696b653a206b657920616e642052206f66206d69786564206f726465722c2068203d2035206d6f6420382c207472792033",
+      "solanaAccepts": true,
+      "verifierAccepts": true
+    },
+    {
+      "name": "mixed-order-key-and-r-h-is-6-mod-8",
+      "why": "The key is [a]B plus a point T of order 8, h = 6 mod 8, and R = [r]B - [6]T. The exact equation holds. Accept.",
+      "publicKey": "0x1b66983241a0160259ea6a2abd6e8869a31b93c4383465ca605f4d3e464704fb",
+      "r": "0x40d3abfad19dc58bd7f24b80e19339d25a732827e707756e5eed19e44711ea22",
+      "s": "0x501e0c5d182f27ac9dca82b204656d06bf05f18246c31289dd23576b1f8b1504",
+      "message": "0x534f4441206564323535313920676173207370696b653a206b657920616e642052206f66206d69786564206f726465722c2068203d2036206d6f6420382c207472792035",
+      "solanaAccepts": true,
+      "verifierAccepts": true
+    },
+    {
+      "name": "mixed-order-key-and-r-h-is-7-mod-8",
+      "why": "The key is [a]B plus a point T of order 8, h = 7 mod 8, and R = [r]B - [7]T. The exact equation holds. Accept.",
+      "publicKey": "0x1b66983241a0160259ea6a2abd6e8869a31b93c4383465ca605f4d3e464704fb",
+      "r": "0x4b9c8d68ad970016dcda0a38c36c5db2307c23c8b1064fd6e7550df9d34db067",
+      "s": "0x6653a45025c667b2bef9b7f3df30228a482ff89a520e6b9f807bd61e0e3bd009",
+      "message": "0x534f4441206564323535313920676173207370696b653a206b657920616e642052206f66206d69786564206f726465722c2068203d2037206d6f6420382c207472792032",
+      "solanaAccepts": true,
+      "verifierAccepts": true
+    },
+    {
+      "name": "known-scalar-key-1-over-8",
+      "why": "The key is [1/8]B. Anyone can sign for it. Accept.",
+      "publicKey": "0x9b373d4656e1d1352f2e739167a146a191918401908ca4dec0af53c0a290933d",
+      "r": "0xa8ff838dd09c7222a83986b8d0f517819757e135ca249361f8d1822f3a79d33d",
+      "s": "0x6f258bef092cc1e6601ed0b0c207dcfe28990e936e4db1a5e964e3bac534fc08",
+      "message": "0x534f4441206564323535313920676173207370696b653a206b6e6f776e2d7363616c61722d6b65792d312d6f7665722d382c207472792030",
+      "solanaAccepts": true,
+      "verifierAccepts": true
+    },
+    {
+      "name": "known-scalar-key-minus-1-over-8",
+      "why": "The key is [-1/8]B. Anyone can sign for it. Accept.",
+      "publicKey": "0x9b373d4656e1d1352f2e739167a146a191918401908ca4dec0af53c0a29093bd",
+      "r": "0xecfec7d9971f9344fa7c778d70f3d9535ce85fa8445352db48050d3b1e624d94",
+      "s": "0xdb5f980615e9fdf5ba827f5e7507e3d544dec45f72644762def56e15f1b8080d",
+      "message": "0x534f4441206564323535313920676173207370696b653a206b6e6f776e2d7363616c61722d6b65792d6d696e75732d312d6f7665722d382c207472792030",
+      "solanaAccepts": true,
+      "verifierAccepts": true
+    },
+    {
+      "name": "known-scalar-key-1-over-4",
+      "why": "The key is [1/4]B. Anyone can sign for it. Accept.",
+      "publicKey": "0x3e69dc8153064dad4310efb964925a73362bfbf82c5c75fbc59abda78dd9179a",
+      "r": "0x10105840be0711c9c02d082a2e28a53176878947d7bc59a4c03aceee126113b8",
+      "s": "0x84af834fc5df41a11d4bcfa4d61381e499bbaeb9019cbe369e9820cbca56f305",
+      "message": "0x534f4441206564323535313920676173207370696b653a206b6e6f776e2d7363616c61722d6b65792d312d6f7665722d342c207472792030",
+      "solanaAccepts": true,
+      "verifierAccepts": true
+    },
+    {
+      "name": "known-scalar-key-3-over-8",
+      "why": "The key is [3/8]B. Anyone can sign for it. Accept.",
+      "publicKey": "0x95ff2c2368998c17e35642431df719df3a080b32c2d4dbf654ae49cf7e94a7d1",
+      "r": "0x8ab4c31e13310e9b6632c398ea4d3e84356aa92a911ee269720a56a8e4ea244f",
+      "s": "0x4e09e4a14b8201b4386b8491a7d742ffffded231431e31665b1f56c4853edc00",
+      "message": "0x534f4441206564323535313920676173207370696b653a206b6e6f776e2d7363616c61722d6b65792d332d6f7665722d382c207472792030",
+      "solanaAccepts": true,
+      "verifierAccepts": true
+    },
+    {
+      "name": "known-scalar-key-3-over-4",
+      "why": "The key is [3/4]B. Anyone can sign for it. Accept.",
+      "publicKey": "0x1173250e3c4fa93eb1620d140c1486af9957b7db1a5aad4449d62a342901032b",
+      "r": "0x013571d93a7837c91b1c0c1b909e5444323a8e4d3d381fdab4296351a747d544",
+      "s": "0x790ef4ff132803dff007f021e0fe4b83076e65433d6176502a83f7fcdd1b7c01",
+      "message": "0x534f4441206564323535313920676173207370696b653a206b6e6f776e2d7363616c61722d6b65792d332d6f7665722d342c207472792030",
+      "solanaAccepts": true,
+      "verifierAccepts": true
+    },
+    {
+      "name": "known-scalar-key-minus-3-over-4",
+      "why": "The key is [-3/4]B. Anyone can sign for it. Accept.",
+      "publicKey": "0x1173250e3c4fa93eb1620d140c1486af9957b7db1a5aad4449d62a34290103ab",
+      "r": "0x67c59768c7422ee1dd695dc5633d07d049324e4eb3ddac13771471af8aaecde0",
+      "s": "0x72e90fb020165bbcc0d9d009e278e5f50c3d43d71871f363d9fce0508bc8b002",
+      "message": "0x534f4441206564323535313920676173207370696b653a206b6e6f776e2d7363616c61722d6b65792d6d696e75732d332d6f7665722d342c207472792030",
+      "solanaAccepts": true,
+      "verifierAccepts": true
+    },
+    {
+      "name": "known-scalar-key-1-over-16",
+      "why": "The key is [1/16]B. Anyone can sign for it. Accept.",
+      "publicKey": "0x43c8a4304e3b608a62b61e1a546432b097e4ac90dadc50bb4dc31e2152dab613",
+      "r": "0x7fabad904bd23810c5e4a9b4d93a89c1de6e1646546f4ed0fad9b0132e004931",
+      "s": "0xef059cdafdb4be36162d9e36a97af3a6a76f78e41c1a962012ee12378812be02",
+      "message": "0x534f4441206564323535313920676173207370696b653a206b6e6f776e2d7363616c61722d6b65792d312d6f7665722d31362c207472792030",
+      "solanaAccepts": true,
+      "verifierAccepts": true
+    },
+    {
+      "name": "known-scalar-key-minus-1-over-16",
+      "why": "The key is [-1/16]B. Anyone can sign for it. Accept.",
+      "publicKey": "0x43c8a4304e3b608a62b61e1a546432b097e4ac90dadc50bb4dc31e2152dab693",
+      "r": "0xe2e242ec217055ffa83c15fd7ba8549918984a95eb07db41ec4f5eea36077623",
+      "s": "0x364878bf25e37b833da5e2c3226e73dc82d7f0edd7e5070d33ec3795c9705e0a",
+      "message": "0x534f4441206564323535313920676173207370696b653a206b6e6f776e2d7363616c61722d6b65792d6d696e75732d312d6f7665722d31362c207472792030",
+      "solanaAccepts": true,
+      "verifierAccepts": true
+    },
+    {
+      "name": "known-scalar-key-3-over-16",
+      "why": "The key is [3/16]B. Anyone can sign for it. Accept.",
+      "publicKey": "0x6ea84aaaeff62810cb616dee250c6ffc7740b4c0acad81100a06fc04e1c45d85",
+      "r": "0x40367bcfd5a3fcd792292caf08cc8f9dda11467310072e2f9fae0ed9fe04b03f",
+      "s": "0x776111e8f114a7ebba57e9a1f9fd944b43a83f90aaacba062ecb0ab6b9edca0b",
+      "message": "0x534f4441206564323535313920676173207370696b653a206b6e6f776e2d7363616c61722d6b65792d332d6f7665722d31362c207472792030",
+      "solanaAccepts": true,
+      "verifierAccepts": true
+    },
+    {
+      "name": "known-scalar-key-1-over-24",
+      "why": "The key is [1/24]B. Anyone can sign for it. Accept.",
+      "publicKey": "0xb1f1458c33bdc722d06722a0ed5851bf91b4f784039f4ebcc0b7005817c5f0bb",
+      "r": "0xef5e189899996681c11e8a63e7fc171a2e065bc248f502faa79be01adc347279",
+      "s": "0x05b5f2fde425f7fa076eb09980b3dd39d02b77fb6ece7ba96c0293e1e0e1ca0b",
+      "message": "0x534f4441206564323535313920676173207370696b653a206b6e6f776e2d7363616c61722d6b65792d312d6f7665722d32342c207472792030",
+      "solanaAccepts": true,
+      "verifierAccepts": true
+    },
+    {
+      "name": "known-scalar-key-minus-1-over-24",
+      "why": "The key is [-1/24]B. Anyone can sign for it. Accept.",
+      "publicKey": "0xb1f1458c33bdc722d06722a0ed5851bf91b4f784039f4ebcc0b7005817c5f03b",
+      "r": "0x5abfedad4eb0b854a92cb5b5dc26c63a4b05044ddd5da5bc024dbeafe4f46480",
+      "s": "0x9769a5e94441aeb478935d9a3b6b4786085b4445bac0623c6b27dc1e83402a0d",
+      "message": "0x534f4441206564323535313920676173207370696b653a206b6e6f776e2d7363616c61722d6b65792d6d696e75732d312d6f7665722d32342c207472792030",
+      "solanaAccepts": true,
+      "verifierAccepts": true
+    },
+    {
+      "name": "known-scalar-key-1-over-12",
+      "why": "The key is [1/12]B. Anyone can sign for it. Accept.",
+      "publicKey": "0x854dd56ab4a29c5dd6ccae9a7ebc65d2450cb8ce2c6ab74d0170d8a03fa37032",
+      "r": "0x7bd9eda210572d4a4ddd000a1a6edb3bd09643ecb93a2c17df84f8dd95432b4f",
+      "s": "0x6435f95def4e5cb7b36ad75e6251f8aaa71d58f599caa7faabe1f4031ea1f00a",
+      "message": "0x534f4441206564323535313920676173207370696b653a206b6e6f776e2d7363616c61722d6b65792d312d6f7665722d31322c207472792030",
+      "solanaAccepts": true,
+      "verifierAccepts": true
+    },
+    {
+      "name": "known-scalar-key-1-over-8-plus-order-8",
+      "why": "The key is [1/8]B plus a point of order 8, and 8 divides h. Accept.",
+      "publicKey": "0x630954fab69a11ea3841254458f723f92f1ad40cbcbb7a2da7c6ae4efba24147",
+      "r": "0xe2b611ce7d49bd9ad164839a43c1c217b176bff707bc73a06ef13e6f54c9570b",
+      "s": "0x37542c1e2c06bf1f672d9e4972b062d5dee64ce6ba8fe5c494eef27a92aafc04",
+      "message": "0x534f4441206564323535313920676173207370696b653a206b6e6f776e2d7363616c61722d6b65792d312d6f7665722d382d706c75732d6f726465722d382c20747279203131",
+      "solanaAccepts": true,
+      "verifierAccepts": true
+    },
+    {
+      "name": "r-is-minus-the-key",
+      "why": "R = -A, h = 1 mod 8 and S = (h - 1) a, so [S]B - [h]A = -A exactly. Accept. No signer makes this: the nonce would be minus the secret.",
+      "publicKey": "0x5b956ed3a16c7f49ebbe5a5ee4b50838aa0f96ab6ed552c151f4b9ac348423c8",
+      "r": "0x5b956ed3a16c7f49ebbe5a5ee4b50838aa0f96ab6ed552c151f4b9ac34842348",
+      "s": "0xb6b8436741d4834afe3c069d62a61748611ee7acc5e974b5ec09edef6ef90c0b",
+      "message": "0x534f4441206564323535313920676173207370696b653a2052206973206d696e757320746865206b65792c207472792032",
+      "solanaAccepts": true,
+      "verifierAccepts": true
+    }
+  ],
+  "refusedCount": 4,
+  "refused": [
+    {
+      "name": "degenerate-table-key-1-plus-order-2",
+      "why": "The key is [1]B + T2, where T2 is the point of order 2, and h is even. Solana accepts. The verifier refuses the key.",
+      "publicKey": "0x9599999999999999999999999999999999999999999999999999999999999999",
+      "r": "0xd2ae28088bb99198530e62740ad2b20eda6739cfa6f5f6996ac7c58cc6cb44a7",
+      "s": "0x716d848dee087f531df7f8d88ef2ebbf3575b4f87eb7f6bc021305ebb6548d0e",
+      "message": "0x534f4441206564323535313920676173207370696b653a20646567656e65726174652d7461626c652d6b65792d312d706c75732d6f726465722d322c207472792031",
+      "solanaAccepts": true,
+      "verifierAccepts": false
+    },
+    {
+      "name": "degenerate-table-key-1-over-2-plus-order-2",
+      "why": "The key is [1/2]B + T2, where T2 is the point of order 2, and h is even. Solana accepts. The verifier refuses the key.",
+      "publicKey": "0x41e666f8fcde4d39cf63371ce5576574c4558a4a070140b87aaaaa5c18bb430f",
+      "r": "0x7a7a943451479a3af86199abed9da8e685cf0dbde9155a78b85d6f6e58717643",
+      "s": "0x6be468ead3a0683b26787bc6d3dab6ce4c15335040076f73621502ac221e2e08",
+      "message": "0x534f4441206564323535313920676173207370696b653a20646567656e65726174652d7461626c652d6b65792d312d6f7665722d322d706c75732d6f726465722d322c207472792032",
+      "solanaAccepts": true,
+      "verifierAccepts": false
+    },
+    {
+      "name": "degenerate-table-key-minus-1-over-2-plus-order-2",
+      "why": "The key is [-1/2]B + T2, where T2 is the point of order 2, and h is even. Solana accepts. The verifier refuses the key.",
+      "publicKey": "0x41e666f8fcde4d39cf63371ce5576574c4558a4a070140b87aaaaa5c18bb438f",
+      "r": "0x3df6881b7053267e3fc4288b30329d679a5d21b5bd47eab78155c7ef8f883474",
+      "s": "0x4e032a046a69e08a0d4f755aec46d5cd6ab2fa16129a710f4130ee604e39e009",
+      "message": "0x534f4441206564323535313920676173207370696b653a20646567656e65726174652d7461626c652d6b65792d6d696e75732d312d6f7665722d322d706c75732d6f726465722d322c207472792030",
+      "solanaAccepts": true,
+      "verifierAccepts": false
+    },
+    {
+      "name": "degenerate-table-key-3-over-2-plus-order-2",
+      "why": "The key is [3/2]B + T2, where T2 is the point of order 2, and h is even. Solana accepts. The verifier refuses the key.",
+      "publicKey": "0x22bd9642a13c04046f42c2e566d59981496895748d3fff9206a002fc5ed3204a",
+      "r": "0x38b5e13a73b20ca709518f302669574c6b55b1c36f246c0bb9b8e2d8866089f6",
+      "s": "0x68086105cc8c5e70847ded9b1834895d61c50a982707e3b3c854188cb366b404",
+      "message": "0x534f4441206564323535313920676173207370696b653a20646567656e65726174652d7461626c652d6b65792d332d6f7665722d322d706c75732d6f726465722d322c207472792031",
+      "solanaAccepts": true,
+      "verifierAccepts": false
+    }
+  ]
+}
