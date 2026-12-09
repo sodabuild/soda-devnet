@@ -1312,7 +1312,8 @@ the checker's own code, where the four 8-block messages of the table by block
 count reached 552,555. **Allow about 591,000 gas on Prague and 607,000 on
 Osaka for the most expensive transaction the checker accepts.** A gas ceiling
 must come from this figure, not from the signature check alone, and not from
-a transaction whose blockhash was taken as it came.
+a transaction whose blockhash was taken as it came. The owner set the
+ceiling at 620,000 gas on 2026-12-09 (decision S5 in [README.md](README.md)).
 
 The first version of this section said 587,000 and 603,000, from
 `extra-most-parser-work` alone. The review of the code found the third point
@@ -1398,10 +1399,11 @@ alternative is one rule for each open route: a limit on the memo length, a
 limit on the account list, and a rule that every key is used. That is three
 rules and more to get wrong.
 
-This note does not adopt it. It is a new reject rule, it moves addresses, and
-it is not part of the decisions of 2026-12-08. It is decision S7 in
-[README.md](README.md), for the owner. With it, the gas ceiling comes from
-the 7-block figure, about 42,245 gas lower.
+The owner decided on 2026-12-09 not to adopt it (decision S7 in
+[README.md](README.md)). It would save about 42,245 gas only on transactions
+padded on purpose, and it would add a reject rule and an error to an
+immutable contract. The 8-block case is measured and inside the ceiling of
+decision S5.
 
 ## 11. Open points
 
@@ -1428,14 +1430,14 @@ already read it (`solana-message-6.0.0/src/versions/v1/`). If wallets move to
 it, approvals stop working until a new checker ships, and a new checker means
 new account addresses. Whether to parse it now is an owner decision.
 
-**The gas ceiling (S5). Not set.** The signature check and the whole `check`
-are measured: section 10. A ceiling must come from the most expensive
-accepted transaction, about 591,000 gas on Prague and 607,000 at the Osaka
-price, unless the message limit below is adopted. Still not measured: the
-rest of `submit`; gas on a real chain; the data fee on a rollup.
+**The gas ceiling (S5). Decided for `check`.** 620,000 gas for one call,
+decided by the owner on 2026-12-09. The most expensive accepted transaction
+found costs 590,124 gas on Prague and 606,352 at the Osaka price (section 10).
+That is the highest found, not a proven maximum; if a costlier one is found,
+the ceiling is raised and the checker does not change. Still not measured: the
+rest of `submit`, gas on a real chain, and the data fee on a rollup.
 
-**A limit on the message length (S7). Proposed, not adopted.** Section 10. It
-would hold the check to 7 blocks.
+**A limit on the message length (S7). Not adopted.** Section 10.
 
 **An outside review of the ed25519 code. An open risk. Not budgeted.** The
 wrapper is our own code and has had no review from outside the project. The
