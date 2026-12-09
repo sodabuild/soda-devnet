@@ -13,8 +13,11 @@
       "runtimeCodeKeccak256": "0xddad709af047d37924431fdecb5713d7e02d25b3b7cbf6b5fa26cbd6f9a7f4e1",
       "runtimeCodeBytes": 10735,
       "sourceTag": "v0.1.0-preview.1",
-      "deployTransaction": null,
-      "deployBlock": null
+      "deployTransaction": "0x1f8bc2e2b5e4869782392082c96cfb2206f50b81fa2b4361d5aa05452c6d50e7",
+      "deployBlock": 69387477,
+      "deployedAt": "2026-12-09",
+      "checkedWith": "scripts/check-deployed-sig-checker.sh: 144 of 144 vectors as expected, 2026-12-09",
+      "results": "docs/results/2026-12-09-sig-checker-base-sepolia.md"
     }
   }
 }
