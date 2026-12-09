@@ -1,0 +1,20 @@
+{
+  "network": "base-sepolia",
+  "chainId": 84532,
+  "preview": true,
+  "note": "Preview deployment. Nobody should rely on this address: the signature checker's rules are still a draft (spec/README.md), and a change to them gives a new address.",
+  "contracts": {
+    "SolanaSigChecker": {
+      "address": "0xe77dC2F89c9726851d288DAeb1f9BF2ed501840c",
+      "deployedBy": "contracts/evm/script/DeploySigChecker.s.sol",
+      "create2Factory": "0x4e59b44847b379578588920cA78FbF26c0B4956C",
+      "salt": "0x0000000000000000000000000000000000000000000000000000000000000000",
+      "initCodeKeccak256": "0x706a0b6b16e24a2f2f3edb52ec6c62da3c6d31656b3ded1f030e115dc5b8322a",
+      "runtimeCodeKeccak256": "0xddad709af047d37924431fdecb5713d7e02d25b3b7cbf6b5fa26cbd6f9a7f4e1",
+      "runtimeCodeBytes": 10735,
+      "sourceTag": "v0.1.0-preview.1",
+      "deployTransaction": null,
+      "deployBlock": null
+    }
+  }
+}
