@@ -458,6 +458,37 @@ prototype tests replace the light client with a small mock that returns a
 root the test sets. No BLS certificate is checked in these tests; the `*.mjs`
 tests below do that against a real node.
 
+### Deploy the signature checker
+
+`script/DeploySigChecker.s.sol` deploys `SolanaSigChecker` through the standard
+CREATE2 factory (`0x4e59b44847b379578588920cA78FbF26c0B4956C`) with a zero
+salt. The address depends only on the checker's bytecode, so it is the same on
+every chain that has the factory: `0xe77dC2F89c9726851d288DAeb1f9BF2ed501840c`
+for this build. `test/script/DeploySigChecker.t.sol` pins it; if that test
+fails, the bytecode changed, every account address moves, and the address
+rule of [CONTRIBUTING.md](../../CONTRIBUTING.md) applies.
+
+```bash
+# Predict the address and check the build. Sends nothing.
+forge script script/DeploySigChecker.s.sol
+
+# Deploy. Run from the tagged commit named in deployments/<network>.json.
+forge script script/DeploySigChecker.s.sol --rpc-url <url> --private-key <key> --broadcast
+
+# Check a deployment: every case of vectors/signed-tx.json through eth_call.
+bash ../../scripts/check-deployed-sig-checker.sh <url> <address>
+```
+
+The script never deploys twice. If code is already at the address it only
+checks it. Either way it fails unless the code there is byte for byte this
+build's and the worked example of the note gives the hashes the note prints.
+The checker has no owner, so the deployer key gets no rights over it.
+
+`deployments/<network>.json` records each deployment: the address, the init
+and runtime code hashes, the tag it was built from, and the deployment
+transaction. Every deployment so far is a preview: the note is a draft, and
+a change to its rules gives a new address.
+
 ### Add or update a library
 
 ```bash

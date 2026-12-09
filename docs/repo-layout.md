@@ -33,7 +33,10 @@ contracts/evm/        the contracts on the destination chain
                         with; edited by hand, committed                   exists
   fuzz-corpus/          the generated corpus of the signature checker's
                         differential test; git-ignored                    generated
-  script/ abi/          deploy scripts, tracked build output              planned
+  script/               deploy scripts: DeploySigChecker.s.sol            exists
+  deployments/          one file per network: what is deployed where,
+                        from which tag                                    exists
+  abi/                  tracked build output                              planned
   spikes/               throwaway experiments, for example ed25519 gas    planned
   AlpenglowSim.sol      the prototype contracts                           exists
   test/*.mjs            the prototype's tests against a local node        exists
@@ -56,6 +59,8 @@ infra/
 scripts/              alpenglow-local-node.sh, the local node             exists
   sig-fuzz.sh           the differential test of the signature checker
                         in one command                                    exists
+  check-deployed-sig-checker.sh  runs every signed-tx vector against a
+                        deployed checker with eth_call                    exists
   vectors/              the scripts that write vectors/, with their own
                         package.json; lib/ holds what they share          exists
 docs/                 this page, the trust model, runbooks
